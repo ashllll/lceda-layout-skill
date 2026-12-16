@@ -122,3 +122,30 @@ class TestPr34Safety(unittest.TestCase):
                         data = json.dumps(obj).encode()
                     dst.writestr(name, data)
             self.assertFalse(gerber_gate.verify_gerber_consistency(p, g)["checks"]["components"]["passed"])
+
+    def test_drc_cli_must_exit_nonzero_when_native_call_fails(self):
+        failure = {"ok":False,"result":{"json":{"ok":False,"error":{"code":"REQUEST_TIMEOUT"}}}}
+        with patch("cli_bridge.run_drc_and_repour", return_value=failure), patch("sys.argv", ["cli_bridge.py","--drc","board.eprj3"]):
+            with self.assertRaises(SystemExit) as e:
+                cli_bridge.main()
+            self.assertNotEqual(e.exception.code,0)
+
+    def test_drc_cli_must_exit_nonzero_when_drc_fails(self):
+        failure = {"ok":True,"result":{"json":{"ok":True,"value":{"passed":False,"repourErr":None}}}}
+        with patch("cli_bridge.run_drc_and_repour", return_value=failure), patch("sys.argv", ["cli_bridge.py","--drc","board.eprj3"]):
+            with self.assertRaises(SystemExit) as e:
+                cli_bridge.main()
+            self.assertNotEqual(e.exception.code,0)
+
+    def test_drc_cli_pass_requires_repour_success(self):
+        failure = {"ok":True,"result":{"json":{"ok":True,"value":{"passed":True,"repourErr":"failed"}}}}
+        with patch("cli_bridge.run_drc_and_repour", return_value=failure), patch("sys.argv", ["cli_bridge.py","--drc","board.eprj3"]):
+            with self.assertRaises(SystemExit) as e:
+                cli_bridge.main()
+            self.assertNotEqual(e.exception.code,0)
+
+    def test_drc_cli_success_with_repour_and_strict_pass(self):
+        success = {"ok":True,"result":{"json":{"ok":True,"value":{"passed":True,"repourOk":29,"repourErr":None}}}}
+        with patch("cli_bridge.run_drc_and_repour", return_value=success), patch("sys.argv", ["cli_bridge.py","--drc","board.eprj3"]):
+            cli_bridge.main()
+        self.assertTrue(success["verified"])
