@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shutil
 import subprocess
 import tempfile
 from pathlib import Path
@@ -206,8 +207,21 @@ def run_drc_and_repour(
         close_session(cli_path, session_id, destroy=headless)
 
 
+def detect_default_cli() -> str:
+    """自动优先从系统 PATH 中查找 lceda-pro，再回退常见安装路径。"""
+    found = shutil.which("lceda-pro")
+    if found:
+        return found
+    if os.name == "nt":
+        for cand in (r"D:\lceda-pro\lceda-pro.exe", r"D:\app\lceda-pro\lceda-pro.exe", r"C:\Program Files\LCEDA-Pro\lceda-pro.exe"):
+            if Path(cand).exists():
+                return cand
+        return r"D:\lceda-pro\lceda-pro.exe"
+    return "lceda-pro"
+
+
 def main() -> None:
-    default_cli = r"D:\app\lceda-pro\lceda-pro.exe" if os.name == "nt" else "lceda-pro"
+    default_cli = detect_default_cli()
     parser = argparse.ArgumentParser(description="嘉立创EDA专业版官方 lceda-pro CLI 桥接工具")
     parser.add_argument("--cli", default=default_cli, help="lceda-pro 可执行文件路径")
     parser.add_argument("--doctor", action="store_true", help="检查本机 lceda-pro CLI 连通性与版本")
@@ -228,14 +242,26 @@ def main() -> None:
         parser.error("请至少指定 --doctor、--drc <工程.eprj3> 或 --doc-search <关键词> 之一。")
         return
 
+    # Bridge transport success is not equivalent to successful strict DRC.
+    if args.drc and not (args.doctor or args.doc_search):
+        native = (res.get("result") or {}).get("json") or {}
+        value = native.get("value") or {}
+        repour = value.get("repourOk")
+        verified = bool(res.get("ok") and native.get("ok") and value.get("passed") is True
+                        and value.get("repourErr") is None and repour is not None and repour is not False)
+        res["transport_ok"] = bool(res.get("ok"))
+        res["ok"] = verified
+        res["verified"] = verified
     text = json.dumps(res, ensure_ascii=False, indent=2)
     if args.output:
         out_path = Path(args.output)
         out_path.parent.mkdir(parents=True, exist_ok=True)
         out_path.write_text(text, encoding="utf-8")
-        print(f"[OK] 已写入 {out_path} (ok={res.get('ok')})")
+        print(f"[{'OK' if res.get('ok') else 'FAIL'}] 已写入 {out_path} (ok={res.get('ok')})")
     else:
         print(text)
+    if not res.get("ok"):
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":
