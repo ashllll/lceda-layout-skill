@@ -1,11 +1,11 @@
 """安全事务化 PCB 走线清理工具（克隆副本修改，不改动原工程）。
 
-针对嘉立创 EDA 原生工程包（.epro2 / .epru），执行三类 100% 保持电气连通性的确定性几何清理：
+针对嘉立创 EDA 原生工程包（.epro2 / .epru），识别三类待人工复核的几何清理候选（不保证电气连通性）：
 1. 清理悬空微短死端线头（RT-34，长度 <= 0.5 mm 且一端悬空、另一端仍保持连通）；
 2. 合并同网同层同宽共线碎线段（消除冗余噪声折点与 <0.5 mm 碎片，几何铜皮完全等价）；
-3. 清理被同网更长走线物理重叠覆盖的并行冗余双线（RT-23，删除前通过铜皮接触图校验连通性不变）。
+3. 清理被同网更长走线物理重叠覆盖的并行冗余双线（RT-23，通过有限几何检查筛选候选）。
 
-清理完成后自动重跑 epru_reader + route_score + compare_audits；若代价分劣化则自动回滚。
+默认只报告候选；显式 --experimental-apply 才输出独立副本。评分不是连通性证明，必须在 EDA 中重新覆铜和执行严格 DRC。
 """
 
 from __future__ import annotations
@@ -13,6 +13,8 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
+import tempfile
 import zipfile
 from collections import defaultdict
 from pathlib import Path
@@ -100,6 +102,7 @@ def _clean_pcb_line_records(
             "net": str(b.get("netName", "") or ""),
             "layer_id": int(b.get("layerId", 0)),
             "width_mil": float(b.get("width", 0.0)),
+            "locked": bool(b.get("locked", False)),
             "sx": sx,
             "sy": sy,
             "ex": ex,
@@ -119,6 +122,8 @@ def _clean_pcb_line_records(
             p1 = _pt_key_mil(ln["sx"], ln["sy"])
             p2 = _pt_key_mil(ln["ex"], ln["ey"])
             if p1 == p2:
+                if ln["locked"]:
+                    continue
                 deleted_ids.add(lid)
                 stats["stubs_removed"] += 1
                 changed = True
@@ -131,6 +136,8 @@ def _clean_pcb_line_records(
 
         to_del: List[str] = []
         for lid, ln in active.items():
+            if ln["locked"]:
+                continue
             length_mm = math.hypot(ln["ex"] - ln["sx"], ln["ey"] - ln["sy"]) * MIL_TO_MM
             if length_mm > max_stub_mm:
                 continue
@@ -176,6 +183,8 @@ def _clean_pcb_line_records(
                 if id1 not in active or id2 not in active:
                     continue
                 l1, l2 = active[id1], active[id2]
+                if l1["locked"] or l2["locked"]:
+                    continue
                 if abs(l1["width_mil"] - l2["width_mil"]) > 0.05:
                     continue
                 # 若节点落在焊盘或过孔上则不合并，保留焊盘中心节点
@@ -226,7 +235,7 @@ def _clean_pcb_line_records(
             a_long = math.degrees(math.atan2(y2 - y1, x2 - x1)) % 180.0
             for j in range(i + 1, len(segs)):
                 s_short = segs[j]
-                if s_short["id"] in deleted_ids:
+                if s_short["id"] in deleted_ids or s_short["locked"]:
                     continue
                 sx, sy, ex, ey = s_short["sx"], s_short["sy"], s_short["ex"], s_short["ey"]
                 l_short = math.hypot(ex - sx, ey - sy)
@@ -270,23 +279,29 @@ def clean_epro2_clone(
     input_path: Path,
     output_path: Path,
     rules_path: Path,
+    *,
+    experimental_apply: bool = False,
 ) -> Dict[str, Any]:
-    """克隆 .epro2 并在副本上执行安全清理与前后对比验收；劣化则拒绝落盘。"""
+    """默认仅提议修改；实验写出独立副本后须人工校验，不得用于直接投产。"""
     input_path = Path(input_path)
     output_path = Path(output_path)
     if input_path.resolve() == output_path.resolve():
         raise ValueError("安全保护：输出路径不能与原工程相同，请输出到独立克隆副本！")
 
+    if experimental_apply and output_path.exists():
+        raise FileExistsError(f"拒绝覆盖已有文件：{output_path}")
     rules = route_score.load_rules_yaml(rules_path)
     before_board = epru_reader.parse_epru(input_path)
+    if before_board["parse_stats"]["parse_errors"]:
+        raise ValueError("工程存在解析错误，禁止清线")
     before_audit = route_score.evaluate_board(before_board, rules)
 
     with zipfile.ZipFile(input_path, "r") as zin:
         names = zin.namelist()
-        epru_name = next((n for n in names if n.lower().endswith((".epru", ".epcb2", ".epcb"))), None)
+        epru_name = before_board["epru_entry"] if before_board["epru_entry"] in names else None
         if not epru_name:
             raise ValueError(f"未在工程包中找到 .epru/.epcb2 文件: {input_path}")
-        raw_lines = zin.read(epru_name).decode("utf-8", errors="replace").splitlines()
+        raw_lines = zin.read(epru_name).decode("utf-8").splitlines()
 
         # 定位首个 PCB 文档区间并提取其 LINE 记录
         in_first_pcb = False
@@ -318,7 +333,12 @@ def clean_epro2_clone(
                 pcb_line_records.append({"id": str(header.get("id", "")), "header": header, "body": body})
             parsed_rows.append((idx, line, header, body, in_first_pcb and rtype == "LINE"))
 
+        ids = [r["id"] for r in pcb_line_records]
+        if not all(ids) or len(set(ids)) != len(ids):
+            raise ValueError("LINE ID 缺失或重复，禁止清线")
         deleted_ids, updated_coords, clean_stats = _clean_pcb_line_records(pcb_line_records, before_board)
+        if not experimental_apply:
+            return {"input": str(input_path), "output": None, "mode": "review_only", "requires_official_drc": True, "clean_stats": clean_stats, "candidate_delete_ids": sorted(deleted_ids), "candidate_updated_coords_mil": updated_coords, "before_metrics": before_audit["metrics"]}
 
         out_lines: List[str] = []
         for _, raw_line, header, body, is_pcb_line in parsed_rows:
@@ -345,27 +365,30 @@ def clean_epro2_clone(
                 out_lines.append(raw_line)
 
         output_path.parent.mkdir(parents=True, exist_ok=True)
-        with zipfile.ZipFile(output_path, "w", compression=zipfile.ZIP_DEFLATED) as zout:
-            for item in zin.infolist():
-                if item.filename == epru_name:
-                    zout.writestr(item, ("\n".join(out_lines) + "\n").encode("utf-8"))
-                else:
-                    zout.writestr(item, zin.read(item.filename))
-
-    after_board = epru_reader.parse_epru(output_path)
-    after_audit = route_score.evaluate_board(after_board, rules)
-    diff = route_score.compare_audits(before_audit, after_audit)
-    stubs_increased = after_audit["metrics"]["dangling_stub_count"] > before_audit["metrics"]["dangling_stub_count"]
-    if diff["rollback_required"] or stubs_increased:
-        output_path.unlink(missing_ok=True)
-        raise RuntimeError(
-            f"安全闸门触发回滚: cost {diff['before_total_cost']} -> {diff['after_total_cost']}, "
-            f"stubs {before_audit['metrics']['dangling_stub_count']} -> {after_audit['metrics']['dangling_stub_count']}"
-        )
+        # 临时文件验证通过才发布，避免异常时遗留半写文件或覆盖已有副本。
+        with tempfile.TemporaryDirectory(dir=output_path.parent) as td:
+            candidate = Path(td) / output_path.name
+            with zipfile.ZipFile(candidate, "w", compression=zipfile.ZIP_DEFLATED) as zout:
+                for item in zin.infolist():
+                    if item.filename == epru_name:
+                        zout.writestr(item, ("\n".join(out_lines) + "\n").encode("utf-8"))
+                    else:
+                        zout.writestr(item, zin.read(item.filename))
+            after_board = epru_reader.parse_epru(candidate)
+            if after_board["parse_stats"]["parse_errors"]:
+                raise RuntimeError("候选副本存在解析错误，已拒绝写出")
+            after_audit = route_score.evaluate_board(after_board, rules)
+            diff = route_score.compare_audits(before_audit, after_audit)
+            stubs_increased = after_audit["metrics"]["dangling_stub_count"] > before_audit["metrics"]["dangling_stub_count"]
+            if diff["rollback_required"] or stubs_increased:
+                raise RuntimeError("安全闸门拒绝写出：评分或悬空端点数量劣化")
+            os.link(candidate, output_path)  # 不覆盖已存在的目标，即使发生竞态。
 
     return {
         "input": str(input_path),
         "output": str(output_path),
+        "mode": "experimental_copy",
+        "requires_official_drc": True,
         "clean_stats": clean_stats,
         "diff": diff,
         "before_metrics": before_audit["metrics"],
@@ -380,15 +403,20 @@ def main() -> None:
     parser.add_argument("--output", required=True, type=Path, help="克隆清理后输出路径 (.epro2)")
     parser.add_argument("--rules", type=Path, default=default_rules, help="rules/lceda-rules.yaml 路径")
     parser.add_argument("--report", type=Path, default=None, help="可选：保存前后对比 JSON")
+    parser.add_argument("--experimental-apply", action="store_true", help="显式允许写出实验副本；仍须在 EDA 中重新覆铜和 DRC")
     args = parser.parse_args()
-
-    res = clean_epro2_clone(args.input, args.output, args.rules)
+    if args.report and (args.report.exists() or args.report.resolve() in (args.input.resolve(), args.output.resolve(), args.rules.resolve())):
+        parser.error("报告路径必须是独立的新文件")
+    res = clean_epro2_clone(args.input, args.output, args.rules, experimental_apply=args.experimental_apply)
     if args.report:
         args.report.parent.mkdir(parents=True, exist_ok=True)
         args.report.write_text(json.dumps(res, ensure_ascii=False, indent=2), encoding="utf-8")
+    if res["mode"] == "review_only":
+        print("[REVIEW ONLY] 仅读取候选，不写工程：" + json.dumps(res["clean_stats"], ensure_ascii=False))
+        return
     bm, am = res["before_metrics"], res["after_metrics"]
     print(
-        f"[OK] 克隆清理完成: {args.output}\n"
+        f"[EXPERIMENTAL] 候选副本（未验证电气连通性）: {args.output}\n"
         f"  动作: stubs_removed={res['clean_stats']['stubs_removed']}, "
         f"collinear_merged={res['clean_stats']['collinear_merged']}, "
         f"parallel_removed={res['clean_stats']['parallel_removed']}\n"

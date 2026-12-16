@@ -91,6 +91,7 @@ def verify_gerber_consistency(board_json_path: Path, gerber_zip_path: Path) -> D
         via_info = _parse_drl_hits(zf.read(via_drl).decode("utf-8", errors="replace")) if via_drl else {"total_hits": 0, "by_tool_mm": {}}
         fpt_comp_count: Optional[int] = None
         fpt_designators: set[str] = set()
+        fpt_named_rows = 0
         if fpt_name:
             fpt_data = json.loads(zf.read(fpt_name).decode("utf-8", errors="replace"))
             comp_sec = fpt_data.get("components", {})
@@ -100,7 +101,10 @@ def verify_gerber_consistency(board_json_path: Path, gerber_zip_path: Path) -> D
             name_idx = fpt_fields.index("COMPONENT_NAME") if "COMPONENT_NAME" in fpt_fields else (1 if fpt_rows and len(fpt_rows[0]) > 1 else 0)
             for row in fpt_rows:
                 if isinstance(row, list) and len(row) > name_idx and row[name_idx]:
-                    fpt_designators.add(str(row[name_idx]).strip())
+                    name = str(row[name_idx]).strip()
+                    if name:
+                        fpt_named_rows += 1
+                        fpt_designators.add(name)
 
         copper_layers = [n for n in names if n.lower().endswith((".gtl", ".gbl", ".g1", ".g2", ".g3", ".g4"))]
 
@@ -121,7 +125,7 @@ def verify_gerber_consistency(board_json_path: Path, gerber_zip_path: Path) -> D
         extras = sorted(fpt_designators - board_designators)
         extra_standalone_pads = [x for x in extras if re.match(r"^PAD\d+$", x, re.IGNORECASE)]
         unexpected_extras = [x for x in extras if x not in extra_standalone_pads]
-        comp_ok = (len(missing_in_gerber) == 0) and (len(unexpected_extras) == 0)
+        comp_ok = (len(missing_in_gerber) == 0) and (len(unexpected_extras) == 0) and len(board_designators) == board_comp_count and len(fpt_designators) == fpt_named_rows == fpt_comp_count
     else:
         comp_ok = fpt_comp_count == board_comp_count
 
@@ -147,6 +151,7 @@ def verify_gerber_consistency(board_json_path: Path, gerber_zip_path: Path) -> D
                 "flying_probe_component_count": fpt_comp_count,
                 "missing_in_gerber": missing_in_gerber,
                 "ignored_standalone_pads": extra_standalone_pads,
+                "identity_verified": bool(fpt_comp_count is not None and board_designators and fpt_designators and comp_ok),
             },
             "copper_layer_files": sorted(copper_layers),
         },

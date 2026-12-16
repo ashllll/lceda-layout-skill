@@ -70,7 +70,7 @@ def _collect_triage_items(board: Dict[str, Any], audit: Dict[str, Any]) -> List[
             "net": v.get("net", ""),
             "layer": v.get("layer", ""),
             "xy_mm": v.get("via_xy_mm"),
-            "advice": f"孔径 {v.get('hole_mm')}mm 落入贴片焊盘 {v.get('pad_size_mm')}mm 内，非树脂塞孔易漏锡虚焊，建议移出焊盘外侧打孔。",
+            "advice": f"孔径 {v.get('hole_mm')}mm 与贴片焊盘范围重叠，须核对实际焊盘形状和塞孔工艺，不应自动移孔。",
         })
 
     for v in vs.get("dangling_stubs", []):
@@ -109,7 +109,7 @@ def _collect_triage_items(board: Dict[str, Any], audit: Dict[str, Any]) -> List[
             "net": v.get("net", ""),
             "layer": v.get("layer", ""),
             "xy_mm": v.get("xy_mm"),
-            "advice": f"相邻间距 {v.get('perp_dist_mm')}mm、重叠 {v.get('overlap_mm')}mm，建议合并为单条规整走线或直接铺铜。",
+            "advice": f"相邻间距 {v.get('perp_dist_mm')}mm、重叠 {v.get('overlap_mm')}mm，须确认载流、铜皮几何及连通性后再决定是否合并。",
         })
 
     for v in vs.get("component_passthroughs", []):
@@ -283,7 +283,7 @@ def render_html_report(board: Dict[str, Any], audit: Dict[str, Any], title: Opti
             f'</tr>'
         )
     if not rows_html:
-        rows_html.append('<tr><td colspan="6" style="text-align:center;color:#34d399;padding:24px;">未检测到违例项，当前板卡通过全部机检判据！</td></tr>')
+        rows_html.append('<tr><td colspan="6" style="text-align:center;color:#34d399;padding:24px;">当前报告未显示违例样本；不代表全部规则通过或官方 DRC 通过。</td></tr>')
 
     page_title = title or f"PCB 自动化审板体检报告 - {board.get('source_file', 'Unknown')}"
     size_txt = f"{o.get('width_mm', '?')} × {o.get('height_mm', '?')} mm" if o else "未识别板框"
@@ -343,6 +343,7 @@ def render_html_report(board: Dict[str, Any], audit: Dict[str, Any], title: Opti
   <div style="font-size:12.5px;color:#94a3b8;">走线代价总分：<strong style="color:#f8fafc;font-size:16px;">{audit.get('cost_score', {}).get('total', 0)}</strong></div>
 </header>
 <div class="wrap">
+  <p class="sub">仅显示审计样本；KPI 为统计值。复杂铺铜、缺失焊盘信息需人工复核，不能代替官方 DRC。已声明盘中孔工艺：{m.get("via_in_pad_declared_count", 0)}；复杂 SW 铺铜待复核：{m.get("sw_pour_unverified_count", 0)}。</p>
   <div class="kpis">
     <div class="kpi p0"><span>P0 盘中孔 (DFM-01)</span><strong>{m.get('via_in_pad_count', 0)}</strong></div>
     <div class="kpi p1"><span>P1 悬空死端 (RT-34)</span><strong>{m.get('dangling_stub_count', 0)}</strong></div>
@@ -371,8 +372,8 @@ def render_html_report(board: Dict[str, Any], audit: Dict[str, Any], title: Opti
     </div>
     <div class="panel">
       <div class="panel-head">
-        <h2>📋 P0 / P1 / P2 三级整改清单（点击行高亮定位）</h2>
-        <span style="font-size:12px;color:#94a3b8;">P0: {p0_cnt} ｜ P1: {p1_cnt} ｜ P2: {p2_cnt}</span>
+        <h2>📋 P0 / P1 / P2 违例样本（点击行高亮定位）</h2>
+        <span style="font-size:12px;color:#94a3b8;">样本 P0: {p0_cnt} ｜ P1: {p1_cnt} ｜ P2: {p2_cnt}</span>
       </div>
       <div class="table-wrap">
         <table>
@@ -423,6 +424,9 @@ def generate_report_from_project(
     output_html: Path,
     output_audit: Optional[Path] = None,
 ) -> Dict[str, Any]:
+    targets = [Path(output_html)] + ([Path(output_audit)] if output_audit is not None else [])
+    if len({p.resolve() for p in targets + [Path(input_path), Path(rules_path)]}) != len(targets) + 2 or any(p.exists() for p in targets):
+        raise ValueError("报告输出必须是独立的新文件，不得覆盖工程、规则或其他输出")
     board = epru_reader.parse_epru(input_path)
     rules = route_score.load_rules_yaml(rules_path)
     audit = route_score.evaluate_board(board, rules)
@@ -455,6 +459,8 @@ def main() -> None:
             f"sw_over={m['sw_pour_oversize_count']} parallel={m['parallel_redundant_count']}"
         )
     elif args.board and args.audit:
+        if args.output.exists() or args.output.resolve() in (args.board.resolve(), args.audit.resolve()):
+            parser.error("输出报告必须是独立的新文件")
         board = json.loads(args.board.read_text(encoding="utf-8"))
         audit = json.loads(args.audit.read_text(encoding="utf-8"))
         args.output.parent.mkdir(parents=True, exist_ok=True)

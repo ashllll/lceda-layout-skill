@@ -25,31 +25,31 @@ def _iter_epru_lines(input_path: Path) -> Tuple[str, List[str], Dict[str, Any]]:
     meta: Dict[str, Any] = {}
     if input_path.suffix.lower() in (".eprj3", ".eprj2", ".eprj") and input_path.is_file():
         pcb_dir = input_path.parent / "pcb"
-        epcb_candidates = sorted(pcb_dir.glob("*.epcb*")) if pcb_dir.is_dir() else []
-        if not epcb_candidates:
-            epcb_candidates = sorted(input_path.parent.rglob("*.epcb*"))
+        epcb_candidates = sorted(p for p in pcb_dir.glob("*") if p.is_file() and p.suffix.lower() in (".epcb", ".epcb2")) if pcb_dir.is_dir() else []
+        if len(epcb_candidates) > 1:
+            raise ValueError("工程含多个 PCB，请直接指定需要审查的 .epcb2 文件")
         if epcb_candidates:
             target_file = epcb_candidates[0]
             try:
                 meta = json.loads(input_path.read_text(encoding="utf-8", errors="replace"))
             except Exception:
                 meta = {}
-            raw = target_file.read_text(encoding="utf-8", errors="replace")
+            raw = target_file.read_text(encoding="utf-8")
             return target_file.name, raw.splitlines(), meta
     if zipfile.is_zipfile(input_path):
         with zipfile.ZipFile(input_path, "r") as zf:
             names = zf.namelist()
             if "project2.json" in names:
                 meta = json.loads(zf.read("project2.json").decode("utf-8", errors="replace"))
-            epru_candidates = [n for n in names if n.lower().endswith(".epru")]
-            if not epru_candidates:
-                epru_candidates = [n for n in names if n.lower().endswith((".epcb2", ".epcb"))]
+            epru_candidates = [n for n in names if n.lower().endswith((".epru", ".epcb2", ".epcb"))]
             if not epru_candidates:
                 raise ValueError(f"压缩包中未找到 .epru 或 .epcb2 文件: {input_path}")
+            if len(epru_candidates) != 1:
+                raise ValueError("压缩包含多个 PCB 数据文件，请解压后指定唯一审查对象")
             target = epru_candidates[0]
-            raw = zf.read(target).decode("utf-8", errors="replace")
+            raw = zf.read(target).decode("utf-8")
             return target, raw.splitlines(), meta
-    raw = input_path.read_text(encoding="utf-8", errors="replace")
+    raw = input_path.read_text(encoding="utf-8")
     return input_path.name, raw.splitlines(), meta
 
 
@@ -73,6 +73,18 @@ def _extract_poly_points_mm(path_tokens: List[Any]) -> List[List[float]]:
         else:
             i += 1
     return pts
+
+
+def _simple_polygon_path(path_tokens: List[Any]) -> bool:
+    """仅认可坐标对组成的单环，圆弧、孔洞等复杂形状需要 EDA 复核。"""
+    if not path_tokens:
+        return False
+    if isinstance(path_tokens[0], list):
+        if len(path_tokens) != 1:
+            return False
+        path_tokens = path_tokens[0]
+    coords = [v for v in path_tokens if v != "L"]
+    return len(coords) >= 6 and len(coords) % 2 == 0 and all(isinstance(v, (int, float)) for v in coords)
 
 
 def _polygon_area_mm2(pts: List[List[float]]) -> float:
@@ -274,7 +286,7 @@ def parse_epru(input_path: Path) -> Dict[str, Any]:
             attrs = body.get("attrs", {}) if isinstance(body.get("attrs"), dict) else {}
             extra_attrs = comp_attr_map.get(cid, {})
             designator = str(extra_attrs.get("Designator") or attrs.get("Designator", "") or "")
-            fp_uuid = str(extra_attrs.get("Footprint") or "")
+            fp_uuid = str(extra_attrs.get("Footprint") or attrs.get("Footprint") or "")
             cx_mil = float(body.get("x", 0.0))
             cy_mil = float(body.get("y", 0.0))
             cang = float(body.get("angle", 0.0))
@@ -319,6 +331,7 @@ def parse_epru(input_path: Path) -> Dict[str, Any]:
                         "net": pad_net_map.get((cid, pnum), str(fb.get("netName", "") or "")),
                         "layer_id": pad_layer,
                         "pad_type": "THT" if (hole_w_mm > 0 or hole_h_mm > 0) else "SMD",
+                        "pad_shape": str(dp.get("padType", "unknown")),
                         "x_mm": gx_mm,
                         "y_mm": gy_mm,
                         "width_mm": round(float(dp.get("width", 0.0)) * MIL_TO_MM, 4),
@@ -338,6 +351,7 @@ def parse_epru(input_path: Path) -> Dict[str, Any]:
                 "net": str(body.get("netName", "") or ""),
                 "layer_id": int(body.get("layerId", 1)),
                 "pad_type": "THT" if (hole_w_mm > 0 or hole_h_mm > 0) else "SMD",
+                "pad_shape": str(dp.get("padType", "unknown")),
                 "x_mm": round(float(body.get("centerX", 0.0)) * MIL_TO_MM, 4),
                 "y_mm": round(float(body.get("centerY", 0.0)) * MIL_TO_MM, 4),
                 "width_mm": round(float(dp.get("width", 0.0)) * MIL_TO_MM, 4),
@@ -355,6 +369,7 @@ def parse_epru(input_path: Path) -> Dict[str, Any]:
                 "net": str(body.get("netName", "") or ""),
                 "layer_id": int(body.get("layerId", 0)),
                 "area_mm2": _polygon_area_mm2(pts),
+                "geometry_exact": _simple_polygon_path(path_tokens),
                 "bbox_mm": bbox,
                 "points_mm": pts,
             })
@@ -369,6 +384,7 @@ def parse_epru(input_path: Path) -> Dict[str, Any]:
                 "prohibit_types": list(body.get("prohibitType") or []),
                 "layer_id": int(body.get("layerId", 0)),
                 "area_mm2": _polygon_area_mm2(pts),
+                "geometry_exact": _simple_polygon_path(path_tokens),
                 "bbox_mm": bbox,
                 "points_mm": pts,
             })

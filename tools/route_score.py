@@ -283,6 +283,10 @@ def evaluate_board(board: Dict[str, Any], rules: Dict[str, Any]) -> Dict[str, An
     # 5.1 DFM-01: 盘中孔检测（Via-in-Pad，仅核查未声明树脂塞孔时的 SMD 贴片焊盘）
     smd_pads = [pd for pd in pads if str(pd.get("pad_type", "SMD")).upper() == "SMD"]
     via_in_pad_violations: List[Dict[str, Any]] = []
+    via_in_pad_declared: List[Dict[str, Any]] = []
+    # 制造工艺须由用户按当前板明确声明，不能从文件名或过孔几何推断。
+    fab = board.get("fabrication", {})
+    approved = set(fab.get("resin_plugged_via_ids", [])) if isinstance(fab, dict) and isinstance(fab.get("resin_plugged_via_ids"), list) else set()
     for v in vias:
         vx = float(v["x_mm"])
         vy = float(v["y_mm"])
@@ -294,9 +298,10 @@ def evaluate_board(board: Dict[str, Any], rules: Dict[str, Any]) -> Dict[str, An
             if abs(vx - float(pd["x_mm"])) > max_span or abs(vy - float(pd["y_mm"])) > max_span:
                 continue
             if _dist_point_to_rotated_pad(vx, vy, pd) <= hole_r + 0.01:
-                via_in_pad_violations.append({
+                target = via_in_pad_declared if v.get("id") in approved and v.get("net") and v.get("net") == pd.get("net") else via_in_pad_violations
+                target.append({
                     "rule_id": "DFM-01",
-                    "severity": "P0",
+                    "severity": "review" if target is via_in_pad_declared else "P0",
                     "designator": pd.get("designator", ""),
                     "pad_num": pd.get("pad_num", ""),
                     "net": v.get("net") or pd.get("net", ""),
@@ -305,6 +310,8 @@ def evaluate_board(board: Dict[str, Any], rules: Dict[str, Any]) -> Dict[str, An
                     "via_xy_mm": [round(vx, 4), round(vy, 4)],
                     "hole_mm": round(hole_r * 2.0, 4),
                     "pad_size_mm": [round(pw, 3), round(ph, 3)],
+                    "pad_shape": pd.get("pad_shape", "unknown"),
+                    "geometry": "rotated_bbox_candidate",
                 })
 
     # 5.2 RT-34: 悬空死端线头检测（图论度=1且未落于焊盘、过孔或同网铺铜内的端点）
@@ -368,6 +375,7 @@ def evaluate_board(board: Dict[str, Any], rules: Dict[str, Any]) -> Dict[str, An
     # 5.3 PW-10: DC-DC 功率回路 SW 节点铜皮面积检测（上限 100 mm²）
     sw_pour_violations: List[Dict[str, Any]] = []
     sw_pours_measured: List[Dict[str, Any]] = []
+    sw_pours_unverified: List[Dict[str, Any]] = []
     for pr in pours:
         net_s = str(pr.get("net", ""))
         name_s = str(pr.get("name", ""))
@@ -383,8 +391,11 @@ def evaluate_board(board: Dict[str, Any], rules: Dict[str, Any]) -> Dict[str, An
                 "area_mm2": area,
                 "limit_mm2": sw_max_area_mm2,
             }
+            if pr.get("geometry_exact") is False:
+                sw_pours_unverified.append(entry)
+                continue
             sw_pours_measured.append(entry)
-            if area > sw_max_area_mm2:
+            if float(pr.get("area_mm2", 0.0)) > sw_max_area_mm2:
                 sw_pour_violations.append(entry)
 
     # 5.4 RT-23: 同网同层并行冗余走线检测（间距 < 2W 且重叠 >= 0.5 mm）
@@ -406,7 +417,9 @@ def evaluate_board(board: Dict[str, Any], rules: Dict[str, Any]) -> Dict[str, An
             l1 = float(s1["length_mm"])
             ux, uy = (x2 - x1) / l1, (y2 - y1) / l1
             a1 = float(s1["angle_deg"])
-            w1 = max(float(s1.get("width_mm", 0.2)), 0.12)
+            w1 = float(s1.get("width_mm", 0.0))
+            if w1 <= 0:
+                continue
             p1a, p1b = _pt_key(s1["start_mm"]), _pt_key(s1["end_mm"])
             for j in range(i + 1, n_segs):
                 s2 = segs[j]
@@ -420,8 +433,11 @@ def evaluate_board(board: Dict[str, Any], rules: Dict[str, Any]) -> Dict[str, An
                 sx2, sy2 = float(s2["start_mm"][0]), float(s2["start_mm"][1])
                 ex2, ey2 = float(s2["end_mm"][0]), float(s2["end_mm"][1])
                 # 计算 s2 端点在 s1 坐标系中的投影与法向距离
-                perp = abs((sx2 - x1) * (-uy) + (sy2 - y1) * ux)
-                max_sep = parallel_w_factor * max(w1, float(s2.get("width_mm", 0.2)))
+                perp = max(abs((sx2 - x1) * (-uy) + (sy2 - y1) * ux), abs((ex2 - x1) * (-uy) + (ey2 - y1) * ux))
+                w2 = float(s2.get("width_mm", 0.0))
+                if w2 <= 0:
+                    continue
+                max_sep = parallel_w_factor * max(w1, w2)
                 if perp <= 0.005 or perp >= max_sep:
                     continue
                 t_a = (sx2 - x1) * ux + (sy2 - y1) * uy
@@ -435,6 +451,7 @@ def evaluate_board(board: Dict[str, Any], rules: Dict[str, Any]) -> Dict[str, An
                         "net": net,
                         "layer": lname,
                         "line_ids": [s1["id"], s2["id"]],
+                        "candidate_only": True,
                         "perp_dist_mm": round(perp, 3),
                         "overlap_mm": round(overlap, 3),
                         "xy_mm": [round((x1 + x2) * 0.5, 3), round((y1 + y2) * 0.5, 3)],
@@ -460,6 +477,8 @@ def evaluate_board(board: Dict[str, Any], rules: Dict[str, Any]) -> Dict[str, An
 
     return {
         "source_file": board.get("source_file"),
+        "score_model": "extended-dfm-v1",
+        "coverage": {"pad_geometry_available": bool(pads), "pour_geometry_available": bool(pours), "official_drc_checked": False},
         "metrics": {
             "total_lines": len(lines),
             "total_length_mm": round(total_length_mm, 2),
@@ -484,6 +503,8 @@ def evaluate_board(board: Dict[str, Any], rules: Dict[str, Any]) -> Dict[str, An
             "agnd_segment_count": net_seg_counts.get("AGND", 0),
             "pgnd_segment_count": net_seg_counts.get("PGND", 0),
             "via_in_pad_count": len(via_in_pad_violations),
+            "via_in_pad_declared_count": len(via_in_pad_declared),
+            "sw_pour_unverified_count": len(sw_pours_unverified),
             "dangling_stub_count": len(dangling_stubs),
             "sw_pour_oversize_count": len(sw_pour_violations),
             "parallel_redundant_count": len(parallel_redundant_traces),
@@ -499,6 +520,8 @@ def evaluate_board(board: Dict[str, Any], rules: Dict[str, Any]) -> Dict[str, An
             "acute_foldbacks": bends_acute_foldback[:20],
             "return_vias_over_1mm": vias_over_1mm[:20],
             "via_in_pad": via_in_pad_violations[:50],
+            "via_in_pad_declared": via_in_pad_declared[:50],
+            "sw_pour_unverified": sw_pours_unverified[:20],
             "dangling_stubs": dangling_stubs[:50],
             "sw_pour_oversize": sw_pour_violations[:20],
             "sw_pours_measured": sw_pours_measured[:20],
@@ -509,6 +532,8 @@ def evaluate_board(board: Dict[str, Any], rules: Dict[str, Any]) -> Dict[str, An
 
 def compare_audits(before_audit: Dict[str, Any], after_audit: Dict[str, Any]) -> Dict[str, Any]:
     """对比修复前后的评分结果，产出 diff.json 并判定分数是否劣化。"""
+    if before_audit.get("score_model") != after_audit.get("score_model"):
+        raise ValueError("评分模型版本不一致，请用同一版本重新生成两份 audit")
     b_score = float(before_audit["cost_score"]["total"])
     a_score = float(after_audit["cost_score"]["total"])
     delta = round(a_score - b_score, 2)
