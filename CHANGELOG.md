@@ -2,6 +2,16 @@
 
 本日志记录「立创 EDA 工程级绘板 Skill（`lceda-layout-skill`）」的持续工程迭代、实测归档与缺陷修复，所有里程碑均对应真实 Git Commit 与 Pull Request。
 
+## [v0.6.0] - 2026-12-16
+
+### 社区贡献与质检增强
+- 感谢 [Wyy3119](https://github.com/Wyy3119) 的 [PR #34](https://github.com/staystrongluo-eng/lceda-layout-skill/pull/34)，经维护者加固及贡献者复核，通过 [PR #35](https://github.com/staystrongluo-eng/lceda-layout-skill/pull/35) 合并。
+- 新版原生工程解析、焊盘坐标展开、铺铜/禁布区解析；多 PCB 候选拒绝自动选择，复杂铺铜提示复核。
+- 激活 DFM-01、RT-34、PW-10、RT-23 四项机检；盘中孔工艺例外须显式确认，新增评分模型版本标记，不与旧版分数直接比较。
+- 新增交互式 HTML 审板报告与实验性清线工具（默认只读，写入仅限独立新副本，须重新覆铜和严格 DRC）。增强 Gerber 位号判重，CLI 失败返回非零退出码。
+- 已通过 41 项单元测试和合并后 CI；Board2 副本重建 29 区覆铜并通过原生严格 DRC。未验证所有板卡的实板电气性能，见 [审查说明](docs/pr34_review.md)。
+- 在 README 增加 [MIT CSAIL CDFG 公开研究综述 I58](https://mit-cdfg.github.io/Survey-AI-for-3D-modeling-Robotics/#:~:text=Six-layer%20motor-driver%20board%20revised) 案例引用；Rank 1 · Code 是证据类别，不是获奖、认证或背书。
+
 ## 2026-12-14 · 新增独立原理图画图规范 Skill（`lceda-sch-rules`）
 
 - 新增独立原理图画图规范 Skill [`skills/lceda-sch-rules/SKILL.md`](skills/lceda-sch-rules/SKILL.md) 与自动化 `.esch2` 体检脚本 [`skills/lceda-sch-rules/scripts/check_sch_rules.py`](skills/lceda-sch-rules/scripts/check_sch_rules.py)：

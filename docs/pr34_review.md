@@ -36,4 +36,4 @@ python -m unittest discover -s tests -v
 
 Board2 原始输入 133 器件、491 焊盘、432 过孔，27 处盘中孔候选与原基线一致；Gerber 板框、过孔数和组件位号核对通过。所有记录解析错误为 0。原有 Case 1/2 的原始输入未包含在仓库，只能使用已提交的历史产物和测试，不能声称现场重新跑过全部旧板。
 
-Windows 本机复验：41/41 单元测试通过。原始整段 CLI 调用返回 REQUEST_TIMEOUT，不能视为通过；在全新 Board2 副本上分阶段调用，重建铺铜 29 区（repourOk=29），严格 DRC passed=true、detail=null，已关闭本次无头会话。补充修复 CLI 退出状态：调用超时、DRC 未通过、覆铜未确认均返回非零；回归测试覆盖失败与成功分支。此结果不证明实验自动清线后的实板性能或量产可靠性，自动清线仍保持只读默认。贡献者复核及正式合并待确认。
+Windows 本机复验：41/41 单元测试通过。原始整段 CLI 调用返回 REQUEST_TIMEOUT，不能视为通过；在全新 Board2 副本上分阶段调用，重建铺铜 29 区（repourOk=29），严格 DRC passed=true、detail=null，已关闭本次无头会话。补充修复 CLI 退出状态：调用超时、DRC 未通过、覆铜未确认均返回非零；回归测试覆盖失败与成功分支。此结果不证明实验自动清线后的实板性能或量产可靠性，自动清线仍保持只读默认。贡献者已[复核认可修订版](https://github.com/staystrongluo-eng/lceda-layout-skill/pull/34#issuecomment-7774980149)，并报告其自有 2 层与 4 层板复测未新增 DRC 错误；加固版已通过 PR #35 合并，合并后 CI 成功。
