@@ -3,10 +3,27 @@
 [![Unit Tests](https://github.com/staystrongluo-eng/lceda-layout-skill/actions/workflows/ci.yml/badge.svg)](https://github.com/staystrongluo-eng/lceda-layout-skill/actions/workflows/ci.yml)
 
 > #嘉立创EDA AI生态热身赛
+>
+> **最新版本 v0.6.0** · [更新日志](CHANGELOG.md) · [正式发布](https://github.com/staystrongluo-eng/lceda-layout-skill/releases/tag/v0.6.0)
+>
+> **外部研究案例收录**：MIT CSAIL 计算设计与制造研究组（CDFG）的公开持续更新综述 [On the Opportunities and Risks of Frontier Models for 3D Modeling, Computational Design and Robotics](https://mit-cdfg.github.io/Survey-AI-for-3D-modeling-Robotics/#:~:text=Six-layer%20motor-driver%20board%20revised) 将本仓库 FOC_LL 六层双路电机驱动板（包括 Board2）列为工业设计与 CAD 案例 **I58**，署名 `staystrongluo-eng`，证据等级为 **Rank 1 · Code**（有公开代码/工程证据，不是竞赛排名）。该收录不代表 MIT CSAIL 对本 Skill 的认证、合作或性能背书。
+>
+> *Research case archive: FOC_LL / Board2 is indexed as case I58 (Rank 1 · Code) in MIT CSAIL CDFG's living survey. This is a research reference, not an endorsement.*
 
 ## 一句话定位
 
 本仓库是一个面向嘉立创EDA专业版的 **AI 硬件设计规范 Skill**，并已接入**立创EDA官方 `lceda-pro` CLI**：把资深工程师的布板 SOP（器件手册前置提取、4/6 层板叠层与分地铺铜范式、四阶段布局布线闭环、反例拦截与 DRC 2 次熔断）编译为 AI 可执行的工程约束、官方 CLI 自动化闭环与原生工程质检工具，解决 AI 画板“只求消飞线、无法直接量产”的问题。
+
+## v0.6.0 更新亮点
+
+感谢 [Wyy3119](https://github.com/Wyy3119) 提交 [PR #34](https://github.com/staystrongluo-eng/lceda-layout-skill/pull/34)，经维护者审查、加固和贡献者复核后，通过 [PR #35](https://github.com/staystrongluo-eng/lceda-layout-skill/pull/35) 合并。
+
+- **原生工程解析增强**：支持新版 `.epcb2`、`.eprj3` 及兼容工程包的焊盘、铺铜、禁布区解析；多个 PCB 候选时拒绝猜测。
+- **四项新增机检**：盘中孔（DFM-01）、悬空死端（RT-34）、开关节点铺铜面积（PW-10）、同网同层并行走线（RT-23）。复杂铺铜、疑似冗余走线仍需人工复核。
+- **交互式审板 HTML**：单文件 SVG/HTML，支持图层开关、缩放、拖拽与违规样本定位；样本列表不等于全量通过。
+- **实验性清线工具**：默认只读列候选；仅显式启用才写独立副本，仍须人工复核和原生 EDA 重铺铜、严格 DRC。
+- **交付质量保护**：Gerber 位号判重，CLI 失败非零退出；评分模型更新，旧版代价分不能直接同比。
+- **验证**：41/41 单元测试通过，Board2 副本 29 区覆铜重建、严格 DRC 通过；[详细验证与限制](docs/pr34_review.md)。
 
 ## Skill 核心位置与一键添加
 
@@ -28,8 +45,8 @@
 | **[`references/cli_workflow.md`](references/cli_workflow.md)** | **按需模块：质检与 CLI 闭环** | P1–P4 原生质检流水线、`lceda-pro` 官方 CLI 调用命令与 5 项实测避坑指南 |
 | **[`skills/lceda-sch-rules/SKILL.md`](skills/lceda-sch-rules/SKILL.md)** | **独立 Skill：原理图画图规范** | 嘉立创EDA专业版 A4 分页分区框、编号标题、栅格节距、电源红粗线与正交走线、0 贴脚符号化端口与分域地、属性精简与 `.esch2` 自动体检脚本（`SCH-*` 独立编号，与 PCB 规则零冲突） |
 | **[`rules/LCEDA-RULES.md`](rules/LCEDA-RULES.md)** | **完整人工规范原文** | 资深硬件工程师全量布板规范与案例细节 |
-| **[`rules/lceda-rules.yaml`](rules/lceda-rules.yaml)** | **机器可读判据（19 条）** | 供 `route_score.py` 读取的自动化评分阈值与规则清单 |
-| **[`tools/`](tools/)** | **原生工具链与 CLI 桥接** | `epru_reader.py` / `route_score.py` / `cli_bridge.py` / `drc_triage.py` / `gerber_gate.py` / `extract_layout.py` |
+| **[`rules/lceda-rules.yaml`](rules/lceda-rules.yaml)** | **机器可读判据（19 条，12 条 active）** | 供 `route_score.py` 读取的自动化评分阈值与规则清单 |
+| **[`tools/`](tools/)** | **原生工具链与 CLI 桥接** | `epru_reader.py` / `route_score.py` / `cli_bridge.py` / `drc_triage.py` / `gerber_gate.py` / `extract_layout.py` / `visual_report.py` / `auto_cleaner.py` |
 
 ### 2. 一键添加本 Skill（任选一种）
 
@@ -175,9 +192,17 @@ python tools/gerber_gate.py --board board.json --gerber <gerber.zip> --output ge
 # 6. 原理图画图规范自动体检（检查 .esch2 图幅、分区框、标题、栅格、线色、端口与属性）
 python skills/lceda-sch-rules/scripts/check_sch_rules.py <工程目录或单张.esch2路径>
 
-# 7. 运行全部自动化单元测试（19 项）
+# 7. 生成可交互审板报告（输出使用新的独立文件）
+python tools/visual_report.py --input cases/case4_foc_board2/input/FOC_LL_Board2.zip --output work/board2_review.html --save-audit work/board2_audit.json
+
+# 8. 清线候选审查（默认只读，不生成输出工程）
+python tools/auto_cleaner.py --input cases/case4_foc_board2/input/FOC_LL_Board2.zip --output work/candidate.zip --report work/candidates.json
+
+# 9. 运行全部自动化单元测试（41 项）
 python -m unittest discover -s tests -v
 ```
+
+> 自动清线不是电气连通性证明。默认模式不改工程；具体实验副本流程见 [维护者审查说明](docs/pr34_review.md)。历史案例分数来自当时工具版本，不能与 v0.6.0 的评分模型直接比较。严格 DRC 和 Gerber 一致性检查也不等于打样或量产认证。
 
 ## 测试案例与预期结果
 
@@ -191,7 +216,7 @@ python -m unittest discover -s tests -v
 ## 验收与实测
 
 - 目标验收表见 [`ACCEPTANCE.md`](ACCEPTANCE.md)（当前 **7/8 通过，87.5%**）
-- 迭代更新日志见 [`CHANGELOG.md`](CHANGELOG.md)（`v0.1.0` ~ `v0.5.4`）
+- 迭代更新日志见 [`CHANGELOG.md`](CHANGELOG.md)（`v0.1.0` ~ `v0.6.0`）
 - 完整工程规范原文见 [`rules/LCEDA-RULES.md`](rules/LCEDA-RULES.md)
 - 多模型兼容性实测矩阵见 [`benchmarks/model_matrix.md`](benchmarks/model_matrix.md)
 - 演示视频提纲见 [`docs/demo_video_script.md`](docs/demo_video_script.md)

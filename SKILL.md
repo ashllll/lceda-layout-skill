@@ -3,7 +3,7 @@ name: lceda-layout-skill
 description: 嘉立创EDA专业版全品类工程级绘板与审板 Skill（渐进式按需加载版）：Phase 0-4 强制暂停门禁与实测回执、网表封装与嘉立创经济工艺防呆、器件手册前置、4/6 层叠层分地、全场景按需规范（开关电源多拓扑/电机与BMS/高速数字/射频无线/高精度模拟音频/工业车载抗扰）、独立审板模式（P0/P1/P2）、几何美学与反例拦截、官方 lceda-pro CLI 无头覆铜与严格 DRC 闭环。
 ---
 
-# SKILL: LCEDA 规则驱动 AI 画板全流程规范（v0.5.4 精简核心）
+# SKILL: LCEDA 规则驱动 AI 画板全流程规范（v0.6.0 精简核心）
 
 > 定位：面向嘉立创EDA专业版的工程级绘板规范、只读审板与原生质检闭环。完整人工规范见 `rules/LCEDA-RULES.md`，机检判据见 `rules/lceda-rules.yaml`。
 
@@ -58,7 +58,8 @@ description: 嘉立创EDA专业版全品类工程级绘板与审板 Skill（渐�
 ## 3. 独立审板模式（Review Mode，只读不改图）
 
 当用户仅要求「**审板 / 查错 / 体检 PCB / 评估布线质量**」而非直接修改或重画时，切换为只读审板模式：
-1. **严格只读**：严禁修改原工程文件，优先跑通 `tools/epru_reader.py` + `tools/route_score.py`（有 `.eprj3` 时补跑 `tools/cli_bridge.py --drc`），再按板卡类型加载对应 `references/*.md` 与嘉立创工艺表交叉复核。
+1. **严格只读**：严禁修改原工程文件，优先跑通 `tools/epru_reader.py` + `tools/route_score.py`（有 `.eprj3` 时仅在独立副本补跑 `tools/cli_bridge.py --drc`），再按板卡类型加载对应 `references/*.md` 与嘉立创工艺表交叉复核。
+   - 可按需用 `tools/visual_report.py` 生成交互式审板样本报告；`tools/auto_cleaner.py` 默认只读，独立审板模式不得启用实验写入。机检候选、样本缺失与评分均不能替代原生 DRC 或人工复核。
 2. **三级整改清单输出**：每条问题必须附带具体**网络名 / 器件位号 / 坐标（mm）与整改动作**，严格按以下三级归类：
    - **P0 必改致命项**：短路/开路/DRC 违例、引脚序或封装错位、高压安规爬电不足、高速跨参考层分割、非盘中孔虚焊风险。
    - **P1 工艺与 EMI 风险**：DC-DC `SW` 过大或细线替铜皮、采样未开尔文走线、TVS 串联顺序错误、悬空死端线头、导线割断主铜皮、触发嘉立创加价工艺。
