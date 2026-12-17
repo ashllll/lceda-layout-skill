@@ -11,4 +11,4 @@
 | A5 | 交付物闸门：Gerber 与原生工程一致性校验 | `tools/gerber_gate.py`、`cases/case1_dual_foc_6layer/expected/gerber_gate_report.json` | 板框 62.0×42.0 mm、364 个 0.3048 mm 过孔与 133 元件全部一致通过 | 通过 |
 | A6 | 3 个可运行测试案例端到端验收（含真实 6 层 `FOC_LL`、4 层平衡小车与异常熔断用例） | `cases/case1_dual_foc_6layer/`、`cases/case2_buck_mcu_4layer/`、`cases/case3_conflict_recovery/` | 3 个案例均含真实输入/预期产物与复现命令，14 项单元测试全部通过（GitHub Actions CI 自动验证） | 通过 |
 | A7 | 至少 1 家以上大模型厂商可复现运行记录（多厂商同案例验证加分） | `benchmarks/model_matrix.md`、`benchmarks/logs/cli_case1_drc.json`、`benchmarks/logs/cli_case2_drc.json` | 已记录 Gemini 4 Neon 超高（Google Antigravity）在 Case 1 与 CLI 工具链在 Case 2 的完整运行指标与本机官方 CLI 日志 | 通过 |
-| A8 | 仓库规范与演示视频交付 | `README.md`、`docs/demo_video_script.md`、`docs/images/demo_video_cover_16x9.jpg`、`media` 分支 `FOC_LL_Demo_v11_16x9.mp4`、[抖音演示视频](https://v.douyin.com/pRbpCSID_9Q/) | 含连续真实 Commit/PR、中文 README、完整复现说明及 `#嘉立创EDA AI生态热身赛` 1080p 全流程演示视频（抖音 + GitHub 双通道发布） | 通过 |
+| A8 | 仓库规范与演示视频交付 | `README.md`、`docs/demo_video_script.md`、`docs/images/demo_video_cover_16x9.jpg`、`media` 分支 `FOC_LL_Demo_v11_16x9.mp4`、[抖音演示视频](https://v.douyin.com/pRbpCSID_9Q/) | 含连续真实 Commit/PR、中文 README、完整复现说明及 `#嘉立创EDA AI生态热身赛` 全流程演示视频 | 通过 |

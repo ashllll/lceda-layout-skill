@@ -2,11 +2,11 @@
 
 > 发布话题/简介：`#AI画PCB选嘉立创EDA` `#嘉立创EDA AI生态热身赛`
 > - **抖音在线观看**：https://v.douyin.com/pRbpCSID_9Q/
-> - **GitHub 在线查看（1080p · 2 分 08 秒 · 含人声讲解）**：https://github.com/staystrongluo-eng/lceda-layout-skill/blob/media/FOC_LL_Demo_v11_16x9.mp4
-> - **直接下载 MP4（22.0 MB）**：https://github.com/staystrongluo-eng/lceda-layout-skill/raw/media/FOC_LL_Demo_v11_16x9.mp4
-> - **高清封面原图（16:9 & 3:4）**：https://github.com/staystrongluo-eng/lceda-layout-skill/tree/media
+> - **GitHub 在线播放**：https://github.com/staystrongluo-eng/lceda-layout-skill/blob/media/FOC_LL_Demo_v11_16x9.mp4
+> - **直接下载 MP4**：https://github.com/staystrongluo-eng/lceda-layout-skill/raw/media/FOC_LL_Demo_v11_16x9.mp4
+> - **高清封面原图**：https://github.com/staystrongluo-eng/lceda-layout-skill/tree/media
 
-## 成片精确时间轴（128.00s · 30fps · 1920×1080）
+## 成片精确时间轴
 
 | 时间段 | 对应章节 | 画面与实测证据 |
 |---|---|---|

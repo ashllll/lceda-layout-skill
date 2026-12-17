@@ -14,7 +14,7 @@
 
 本仓库是一个面向嘉立创EDA专业版的 **AI 硬件设计规范 Skill**，并已接入**立创EDA官方 `lceda-pro` CLI**：把资深工程师的布板 SOP（器件手册前置提取、4/6 层板叠层与分地铺铜范式、四阶段布局布线闭环、反例拦截与 DRC 2 次熔断）编译为 AI 可执行的工程约束、官方 CLI 自动化闭环与原生工程质检工具，解决 AI 画板“只求消飞线、无法直接量产”的问题。
 
-## 全流程演示视频（1080p · 2 分 08 秒 · 含人声讲解）
+## 全流程演示视频
 
 <p align="center">
   <a href="https://github.com/staystrongluo-eng/lceda-layout-skill/blob/media/FOC_LL_Demo_v11_16x9.mp4">
@@ -23,13 +23,13 @@
 </p>
 
 <p align="center">
-  <strong>▶ <a href="https://v.douyin.com/pRbpCSID_9Q/">抖音在线观看（手机 / 网页直达）</a></strong>
+  <strong>▶ <a href="https://v.douyin.com/pRbpCSID_9Q/">抖音在线观看</a></strong>
   &nbsp;·&nbsp;
-  <strong><a href="https://github.com/staystrongluo-eng/lceda-layout-skill/blob/media/FOC_LL_Demo_v11_16x9.mp4">GitHub 1080p 播放（22 MB）</a></strong>
+  <strong><a href="https://github.com/staystrongluo-eng/lceda-layout-skill/blob/media/FOC_LL_Demo_v11_16x9.mp4">GitHub 在线播放</a></strong>
   &nbsp;·&nbsp;
   <a href="https://github.com/staystrongluo-eng/lceda-layout-skill/raw/media/FOC_LL_Demo_v11_16x9.mp4">直接下载 MP4</a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/staystrongluo-eng/lceda-layout-skill/tree/media">高清封面（<code>media</code> 分支）</a>
+  <a href="https://github.com/staystrongluo-eng/lceda-layout-skill/tree/media">高清封面</a>
 </p>
 
 > 视频涵盖：Antigravity 挂载开源 Skill → 接入本机 `lceda-pro` V4 官方 CLI → 5 页规范原理图绘制 → MATLAB/Simulink 20kHz 三环 FOC 仿真 → 133 器件磁力布局 → 交棒 Codex 下达 5 条布线铁律 → 6 层 1,352 走线满铜与官方严格 DRC 0 错误 → 3D PI/EMC 仿真与 Fusion 360 透明外壳 → Blender 光追整机联调与上位机双 2208 电机闭环调速。媒体文件独立托管于 [`media`](https://github.com/staystrongluo-eng/lceda-layout-skill/tree/media) 孤儿分支，确保 `npx skills add` 安装 `main` 分支保持秒级轻量。
