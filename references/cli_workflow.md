@@ -11,6 +11,8 @@
 | **P3 修复** | `audit.json` + DRC 报告 | `tools/drc_triage.py` + `tools/cli_bridge.py` 聚类批修可确定几何问题 | 修改后的 `.eprj3` 工程 | **连续 2 次修复后 DRC 未下降 → 熔断，回滚并出报告** |
 | **P4 验收** | 修改后工程 + Gerber | `tools/cli_bridge.py --drc` 无头重铺铜与严格 DRC；重跑 P2 对比分数；`tools/gerber_gate.py` 核验 Gerber 一致性 | `diff.json` + `gerber_gate_report.json` | 分数变差或不一致 → 回滚 |
 
+Gerber 检查不一致时仍会写入 JSON 报告，控制台显示 `[FAIL]`，退出码为 `1`；一致时退出码为 `0`。缺少可选飞针文件不必然导致失败，此时不能声称已验证器件位号（`checks.components.identity_verified: false`）。
+
 ## 2. 嘉立创EDA CLI 调用约束与实测陷阱
 
 - **已验证 CLI**：`lceda-pro` 4.1.128（参考路径 `D:\app\lceda-pro\lceda-pro.exe`）。

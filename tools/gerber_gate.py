@@ -158,7 +158,7 @@ def verify_gerber_consistency(board_json_path: Path, gerber_zip_path: Path) -> D
     }
 
 
-def main() -> None:
+def main() -> int:
     parser = argparse.ArgumentParser(description="校验 Gerber 压缩包与原生工程 board.json 的一致性")
     parser.add_argument("--board", required=True, type=Path, help="输入 board.json 路径")
     parser.add_argument("--gerber", required=True, type=Path, help="输入 Gerber zip 路径")
@@ -168,8 +168,11 @@ def main() -> None:
     report = verify_gerber_consistency(args.board, args.gerber)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"[OK] Gerber 一致性校验: passed={report['passed']} checks={json.dumps(report['checks'], ensure_ascii=False)}")
+    passed = report["passed"]
+    status = "OK" if passed else "FAIL"
+    print(f"[{status}] Gerber 一致性校验: passed={report['passed']} checks={json.dumps(report['checks'], ensure_ascii=False)}")
+    return 0 if passed else 1
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

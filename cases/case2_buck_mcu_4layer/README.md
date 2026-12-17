@@ -15,7 +15,9 @@
   - 过孔：**299 个**
   - 核心器件：主控 **ESP32-S3-WROOM-1-N16R8**；电源 **SY8089AAAC**（Buck）、**TP4056**（锂电充电）、**ME6211**（LDO）；音频 **ES8311 + NS4150B**；接口 **TYPE-C + USBLC6-2SC6**
 
-## 2. 运行命令
+## 2. 历史实测命令
+
+> 原始工程未随仓库公开发布，以下命令仅供持有原始输入的人复跑。需要用公开文件复现时，请从 [Case 4 · Board2](../case4_foc_board2/) 开始。
 
 ```bash
 python tools/epru_reader.py --input cases/case2_buck_mcu_4layer/input/ProPrj_平衡小车AI控制板_2026-12-10.epro2 --output cases/case2_buck_mcu_4layer/expected/board.json
