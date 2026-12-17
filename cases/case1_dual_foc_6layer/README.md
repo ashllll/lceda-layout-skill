@@ -18,7 +18,9 @@
   - 差分与等长：差分对 4 组（DP1–DP4），其中仅 **DP2 = USB_DP / USB_DM** 为命名对；**等长组 0 个**
   - **本机原生 CLI 严格 DRC 实测**：`lceda-pro 4.1.128` 无界面打开 `FOC_LL.eprj3` → `eda.pcb_Drc.check(true, false, false)` 返回 `passed: true, detail: null`（耗时 6194 ms，证据见 `benchmarks/logs/cli_case1_drc.json`）——与上方检出的 725 段碎线段形成鲜明对比，直接印证「0 DRC ≠ 可量产完成」。
 
-## 2. 运行命令
+## 2. 历史实测命令
+
+> 原始工程未随仓库公开发布，以下命令仅供持有原始输入的人复跑。需要用公开文件复现时，请从 [Case 4 · Board2](../case4_foc_board2/) 开始。
 
 ```bash
 python tools/epru_reader.py --input cases/case1_dual_foc_6layer/input/ProPrj_FOC_LL_2026-12-09.epro2 --output cases/case1_dual_foc_6layer/expected/board.json

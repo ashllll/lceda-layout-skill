@@ -111,7 +111,14 @@ irm https://raw.githubusercontent.com/staystrongluo-eng/lceda-layout-skill/main/
 curl -fsSL https://raw.githubusercontent.com/staystrongluo-eng/lceda-layout-skill/main/scripts/install.sh | bash
 ```
 
-> 如需安装到 Codex 或当前项目，可改为 `LCEDA_SKILL_TARGET=codex curl -fsSL ... | bash`（或 `LCEDA_SKILL_TARGET=local`）。
+如需安装到 Codex 或当前项目，将目标变量传给执行脚本的 `bash`：
+
+```bash
+# Codex 全局安装
+curl -fsSL https://raw.githubusercontent.com/staystrongluo-eng/lceda-layout-skill/main/scripts/install.sh | LCEDA_SKILL_TARGET=codex bash
+# 当前项目安装
+curl -fsSL https://raw.githubusercontent.com/staystrongluo-eng/lceda-layout-skill/main/scripts/install.sh | LCEDA_SKILL_TARGET=local bash
+```
 
 ## 实测工程效果展示
 
@@ -237,13 +244,15 @@ python tools/visual_report.py --input cases/case4_foc_board2/input/FOC_LL_Board2
 # 8. 清线候选审查（默认只读，不生成输出工程）
 python tools/auto_cleaner.py --input cases/case4_foc_board2/input/FOC_LL_Board2.zip --output work/candidate.zip --report work/candidates.json
 
-# 9. 运行全部自动化单元测试（41 项）
+# 9. 运行全部自动化单元测试（44 项）
 python -m unittest discover -s tests -v
 ```
 
 > 自动清线不是电气连通性证明。默认模式不改工程；具体实验副本流程见 [维护者审查说明](docs/pr34_review.md)。历史案例分数来自当时工具版本，不能与 v0.6.0 的评分模型直接比较。严格 DRC 和 Gerber 一致性检查也不等于打样或量产认证。
 
 ## 测试案例与预期结果
+
+Case 1、2 是历史实测归档，仓库未发布原始工程，无法从公开文件重跑原案例。公开复现实板质检请用 [Case 4 · Board2](cases/case4_foc_board2/)；Case 3 是熔断逻辑的样例，不代表在实板上完成回滚。
 
 | 案例目录 | 定位 | 预期结果 |
 |---|---|---|
@@ -254,7 +263,7 @@ python -m unittest discover -s tests -v
 
 ## 验收与实测
 
-- 目标验收表见 [`ACCEPTANCE.md`](ACCEPTANCE.md)（当前 **8/8 通过，100%**）
+- 目标验收表见 [`ACCEPTANCE.md`](ACCEPTANCE.md)（**7/8 通过**；A6 公开端到端复现证据仍不齐）
 - 迭代更新日志见 [`CHANGELOG.md`](CHANGELOG.md)（`v0.1.0` ~ `v0.6.0`）
 - 完整工程规范原文见 [`rules/LCEDA-RULES.md`](rules/LCEDA-RULES.md)
 - 多模型兼容性实测矩阵见 [`benchmarks/model_matrix.md`](benchmarks/model_matrix.md)
