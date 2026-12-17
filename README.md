@@ -14,6 +14,43 @@
 
 本仓库是一个面向嘉立创EDA专业版的 **AI 硬件设计规范 Skill**，并已接入**立创EDA官方 `lceda-pro` CLI**：把资深工程师的布板 SOP（器件手册前置提取、4/6 层板叠层与分地铺铜范式、四阶段布局布线闭环、反例拦截与 DRC 2 次熔断）编译为 AI 可执行的工程约束、官方 CLI 自动化闭环与原生工程质检工具，解决 AI 画板“只求消飞线、无法直接量产”的问题。
 
+## 全流程演示视频（1080p · 2 分 08 秒 · 含人声讲解）
+
+<p align="center">
+  <a href="https://github.com/staystrongluo-eng/lceda-layout-skill/blob/media/FOC_LL_Demo_v11_16x9.mp4">
+    <img src="docs/images/demo_video_cover_16x9.jpg" alt="FOC_LL 六层双路 FOC 驱动板 AI 全流程演示视频封面" width="88%" />
+  </a>
+</p>
+
+<p align="center">
+  <strong>▶ <a href="https://github.com/staystrongluo-eng/lceda-layout-skill/blob/media/FOC_LL_Demo_v11_16x9.mp4">在线查看演示视频（1080p · 22 MB）</a></strong>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/staystrongluo-eng/lceda-layout-skill/raw/media/FOC_LL_Demo_v11_16x9.mp4">直接下载 MP4</a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/staystrongluo-eng/lceda-layout-skill/tree/media">全部高清封面与媒体资源（<code>media</code> 分支）</a>
+</p>
+
+> 视频涵盖：Antigravity 挂载开源 Skill → 接入本机 `lceda-pro` V4 官方 CLI → 5 页规范原理图绘制 → MATLAB/Simulink 20kHz 三环 FOC 仿真 → 133 器件磁力布局 → 交棒 Codex 下达 5 条布线铁律 → 6 层 1,352 走线满铜与官方严格 DRC 0 错误 → 3D PI/EMC 仿真与 Fusion 360 透明外壳 → Blender 光追整机联调与上位机双 2208 电机闭环调速。媒体文件独立托管于 [`media`](https://github.com/staystrongluo-eng/lceda-layout-skill/tree/media) 孤儿分支，确保 `npx skills add` 安装 `main` 分支保持秒级轻量。
+
+<details>
+<summary>展开完整视频章节时间轴（00:00 – 02:08）</summary>
+
+| 时间 | 章节内容 |
+|---|---|
+| `00:00` | 亮点导览（6 层板 1,352 走线官方严格 DRC 0 错误） |
+| `00:06` | 打开 Antigravity 挂载开源 Skill、查立创器件库、5ms 握手 `lceda-pro` V4 CLI |
+| `00:22` | 依据 `lceda-sch-rules` 自动分模块绘制 5 页双路 FOC 原理图并完成电气校验 |
+| `00:35` | MATLAB / Simulink 20kHz 三环 FOC 仿真（AS5600 角度外推使 d 轴抖动收敛 13×） |
+| `00:48` | 回到嘉立创 EDA 拉出 62×42 mm 六层板框与 133 器件自动布局 |
+| `00:53` | 双 AI 接力交棒 Codex，下达 5 条布线铁律（横平竖直、禁穿阻容、禁分叉、过孔预检、DRC 归零） |
+| `01:04` | 1,352 条走线连续生长、6 层 29 块满铜、量化对比与官方 CLI 严格 DRC 归零 |
+| `01:24` | 3D 实板多层 PI 压降 / 热场 / EMC 近场仿真（屏蔽抑制 -16.78 dB）与 Fusion 360 透明外壳 |
+| `01:38` | Blender 光追合盖锁螺丝、接入 XT30 12V 电源与 USB Type-C、双 2208 电机起转 |
+| `01:45` | FOC-LL Studio 上位机实时闭环调速（500 → 1000 RPM → 15 mN·m 负载抗扰 → -500 RPM 反转） |
+| `01:56` | 全套开源 Skill 一键安装（`npx skills add`）与下期实板上电预告 |
+
+</details>
+
 ## v0.6.0 更新亮点
 
 感谢 [Wyy3119](https://github.com/Wyy3119) 提交 [PR #34](https://github.com/staystrongluo-eng/lceda-layout-skill/pull/34)，经维护者审查、加固和贡献者复核后，通过 [PR #35](https://github.com/staystrongluo-eng/lceda-layout-skill/pull/35) 合并。
@@ -215,8 +252,8 @@ python -m unittest discover -s tests -v
 
 ## 验收与实测
 
-- 目标验收表见 [`ACCEPTANCE.md`](ACCEPTANCE.md)（当前 **7/8 通过，87.5%**）
+- 目标验收表见 [`ACCEPTANCE.md`](ACCEPTANCE.md)（当前 **8/8 通过，100%**）
 - 迭代更新日志见 [`CHANGELOG.md`](CHANGELOG.md)（`v0.1.0` ~ `v0.6.0`）
 - 完整工程规范原文见 [`rules/LCEDA-RULES.md`](rules/LCEDA-RULES.md)
 - 多模型兼容性实测矩阵见 [`benchmarks/model_matrix.md`](benchmarks/model_matrix.md)
-- 演示视频提纲见 [`docs/demo_video_script.md`](docs/demo_video_script.md)
+- 演示视频与分镜时间轴见 [`docs/demo_video_script.md`](docs/demo_video_script.md)（成片位于 [`media` 分支](https://github.com/staystrongluo-eng/lceda-layout-skill/blob/media/FOC_LL_Demo_v11_16x9.mp4)）
