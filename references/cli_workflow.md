@@ -13,6 +13,12 @@
 
 Gerber 检查不一致时仍会写入 JSON 报告，控制台显示 `[FAIL]`，退出码为 `1`；一致时退出码为 `0`。缺少可选飞针文件不必然导致失败，此时不能声称已验证器件位号（`checks.components.identity_verified: false`）。
 
+### 1.1 结果口径与物理受阻偏差
+
+- 官方原生结果（原生 DRC、官方无头重铺铜/DRC）、冷重开回读与实时回读、保存文件解析、自写 `route_score.py` 分数分别记录其方法与值；自写脚本标为辅助观察，不称为官方签核或官方合格。计数或残余项冲突时并列保留，不挑有利口径。
+- 硬门禁（官方 DRC/覆铜状态、Gerber 一致性门禁、规则要求全部清零的机检项）与评分观察项分开列；因锁定件、禁布区或实测几何间距确实无法消除的残余项写入 `deviations`：网络/对象、精确坐标、阻断物与间隙实测、为何不可改、复测条件。存在非零残余时，回执分列“已通过的硬门禁”和“残余项/偏差”，不得概括为“全套清零”。
+- 编辑后保存并冷重开再读回；过孔/线段/铺铜的实时读数、保存解析与工作副本统计差异按实际来源分列，不强行归一。自写评分出现与官方 DRC 矛盾的计数（如悬空/盘中孔数超过对象总数）时先核查解析与统计范围，未证实的值不作为验收依据。
+
 ## 2. 嘉立创EDA CLI 调用约束与实测陷阱
 
 - **已验证 CLI**：`lceda-pro` 4.1.128（参考路径 `D:\app\lceda-pro\lceda-pro.exe`）。
@@ -27,3 +33,9 @@ Gerber 检查不一致时仍会写入 JSON 报告，控制台显示 `[FAIL]`，�
   3. **BETA 覆铜接口容错**：`eda.pcb_PrimitivePour.rebuildAllCopperRegions()` 目前为官方 BETA 接口，脚本内应包裹 `try/catch` 避免个别覆铜状态异常阻断后续严格 DRC。
   4. **格式与单位陷阱**：`open --path` 仅支持 `.eprj` / `.eprj2` / `.eprj3` / `.elib`，**不含 `.epro2`**；工程内部坐标与线宽单位均为 **mil**（`1 mil = 0.0254 mm`），`RULE` 记录键写 `"unit":"mm"` 实存 `mil`，解析时须强制换算。
   5. **会话清理**：无头 `invoke` 完成后务必执行 `session close --session <id> --destroy` 释放后台进程（不关闭用户手动打开的可见窗口）。
+
+### 2.1 改板写后读回与布线顺序
+
+- 任何写命令（如 `pcb.line.create` 等）返回 ok 后，先 `save` → `doc reload`（必要时 `doc open` + `doc reload`）→ 重新 dump/DRC 再判断；不信任同一事务内的 DRC/layout-lint 结果。CLI 命令串行执行；对象 ID 用回读的完整 `primitiveId`，不截前缀。
+- 定位几何冲突同时检查有网与无网络焊盘（`net=""`）。布线顺序为：先信号（autoroute 可忽略 GND）→ 铺 GND → 逐一补连孤立 GND 焊盘；发现 GND 已铺铜后再拉线造成多处 Clearance 时，整网 rip-up 重排，不反复挪单个过孔。
+- 疑似 autoroute 自交产生的微残差（如 0.23 mil Hole-to-Hole、dist=0 Track-to-Via）如实列为未清零项，不宣称 DRC passed。

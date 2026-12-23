@@ -179,6 +179,15 @@ class TestSchRulesChecker(unittest.TestCase):
         rids_oob = {rid for _, rid, _ in issues_oob}
         self.assertIn("SCH-BX-05", rids_oob)
 
+    def test_wire_net_attribute_is_allowed(self):
+        content = _build_minimal_esch2()
+        content += _rec({"type": "ATTR", "ticket": 1, "id": "a_sig_net"}, {"parentId": "w_sig", "key": "NET", "value": "SIG_OUT"}) + "\n"
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "1_PWR.esch2"
+            p.write_text(content, encoding="utf-8")
+            _, issues = check_sch_rules.check_sheet(str(p))
+        self.assertNotIn("SCH-NF-02", {rid for _, rid, _ in issues})
+
 
 if __name__ == "__main__":
     unittest.main()

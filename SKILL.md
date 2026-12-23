@@ -26,6 +26,8 @@ description: 嘉立创EDA专业版全品类工程级绘板与审板 Skill（渐�
 | 跑原生解析、评分、DRC 2 次熔断、官方 CLI 或 Gerber 闸门 | `references/cli_workflow.md` | P1–P4 质检流水线、`lceda-pro` CLI 命令与 5 项实测陷阱 |
 | 画图、整理或审查嘉立创EDA原理图（图幅、分区框、标题、线色与端口） | `skills/lceda-sch-rules/SKILL.md` | 独立原理图画图规范 Skill（`SCH-*` 命名空间 + `scripts/check_sch_rules.py` 自动体检），与 PCB 规则零冲突 |
 
+4. **偏差与口径分开报告**：官方原生 DRC/冷重开回读/Gerber 门禁等硬门禁与 `route_score.py` 的评分/观察项分开写；因锁定件、禁布区或实测几何间距无法消除的残余项，逐条写入 `deviations`（网络、坐标/对象、阻断几何实测、为何不可改、复测条件），不得把存在非零残余项写成“全套清零”。官方原生结果、冷重开/实时回读、保存文件解析、自写评分分开登记，冲突并列保留；自写脚本不是官方签核。细则见 [references/cli_workflow.md](references/cli_workflow.md)。
+
 ```markdown
 ### [Phase X 完成回执]
 - 核心动作：<已完成事项、关键器件与网络>

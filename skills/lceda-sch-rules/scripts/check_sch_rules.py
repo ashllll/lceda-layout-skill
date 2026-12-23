@@ -135,7 +135,6 @@ def check_sheet(path):
     comp_attrs = collections.defaultdict(list)
     wires = {}
     wire_lines = collections.defaultdict(list)
-    wire_attrs = collections.defaultdict(list)
     rects = []
     texts = []
 
@@ -157,8 +156,6 @@ def check_sheet(path):
             pid = d.get("parentId", "")
             if pid in comps:
                 comp_attrs[pid].append(d)
-            elif pid in wires:
-                wire_attrs[pid].append(d)
 
     # 1. Check A4 frame (SCH-SH-01)
     has_a4 = False
@@ -277,7 +274,7 @@ def check_sheet(path):
             if (round(wx, 1), round(wy, 1)) in part_pin_pts:
                 issues.append(("ERROR", "SCH-NF-01", f"NetFlag/Port '{net_name}' ({sym_t}) at ({cx},{cy}) is placed directly on a component pin"))
 
-    # 5. Check wires: orthogonal, grid-5, bare NETLABEL, color/width, cross-box
+    # 5. Check wires: orthogonal, grid-5, wire NET attributes (allowed native wire labels), color/width, cross-box
     non_ortho = 0
     zero_len = 0
     manual_green = 0
@@ -285,9 +282,8 @@ def check_sheet(path):
     wire_oob = 0
 
     for wid, segs in wire_lines.items():
-        for a in wire_attrs[wid]:
-            if a.get("key") == "NET" and a.get("value"):
-                issues.append(("WARN", "SCH-NF-02", f"Wire {wid} has bare NETLABEL '{a.get('value')}' (prefer NetPort/Power/Ground symbol)"))
+        # Wire NET attributes are native wire net labels; SCH-NF-02 selects them for
+        # dense-pin/direct in-box connections and reserves NetPort for wide spacing.
         touched_nets = set()
         for s in segs:
             x1, y1, x2, y2 = s.get("startX", 0), s.get("startY", 0), s.get("endX", 0), s.get("endY", 0)
