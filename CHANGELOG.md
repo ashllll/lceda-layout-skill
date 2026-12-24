@@ -4,6 +4,7 @@
 
 ## 未发布
 
+- 补充 `FOC_LL v1.0`（Case 1 / Board1）实板上电特写与双轮无刷电机台架联调实拍图（`docs/images/case1_foc_hw_bench.jpg`、`docs/images/case1_foc_hw_dual_motor.jpg`），并明确标注仅对应原板而非 Board2。
 - 修复 Gerber 一致性 CLI 在发现不一致时仍返回成功的问题；保留 JSON 报告，失败返回非零。
 - 修正 macOS/Linux 安装到 Codex 和当前项目的命令示例。
 - 区分历史实测与公开可复现案例，纠正 A6 验收结论。

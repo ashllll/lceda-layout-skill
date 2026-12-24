@@ -139,6 +139,19 @@ curl -fsSL https://raw.githubusercontent.com/staystrongluo-eng/lceda-layout-skil
   </tr>
 </table>
 
+**`FOC_LL v1.0`（Board1）实板焊接与联调实拍**（仅供原板参考，不适用于下方 Board2 重布线副本）
+
+<table>
+  <tr>
+    <th width="50%" align="center">实板上电特写（透明 3D 打印底壳 + 指示灯点亮）</th>
+    <th width="50%" align="center">双轮无刷电机台架联调实拍</th>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><a href="docs/images/case1_foc_hw_bench.jpg"><img src="docs/images/case1_foc_hw_bench.jpg" alt="FOC_LL v1.0 实板上电特写" width="100%" /></a></td>
+    <td width="50%" align="center"><a href="docs/images/case1_foc_hw_dual_motor.jpg"><img src="docs/images/case1_foc_hw_dual_motor.jpg" alt="FOC_LL v1.0 双轮无刷电机联调实拍" width="100%" /></a></td>
+  </tr>
+</table>
+
 **FOC_LL Board2 的重布线由 GPT-6.3 Astra 完成**
 
 | 顶层 · 双路驱动 | 底层 · 主控 |

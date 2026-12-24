@@ -41,3 +41,13 @@ python tools/gerber_gate.py --board cases/case1_dual_foc_6layer/expected/board.j
 - `expected/audit.json`（已实测生成）
 - `expected/gerber_gate_report.json`（已实测生成）
 - `benchmarks/logs/cli_case1_drc.json`（本机 CLI 实测日志，已归档）
+
+## 5. 实板测试照片（`FOC_LL v1.0` / Board1）
+
+> 以下实拍对应原板 `FOC_LL v1.0`（Board1），不代表独立重布线版 [Case 4 · Board2](../case4_foc_board2/) 的打样或实测结果。
+
+| 实板上电特写（透明 3D 打印底壳 + 指示灯点亮） | 双轮无刷电机台架联调实拍 |
+|:---:|:---:|
+| [![FOC_LL v1.0 实板上电特写](../../docs/images/case1_foc_hw_bench.jpg)](../../docs/images/case1_foc_hw_bench.jpg) | [![FOC_LL v1.0 双轮无刷电机联调实拍](../../docs/images/case1_foc_hw_dual_motor.jpg)](../../docs/images/case1_foc_hw_dual_motor.jpg) |
+
+已接 XT30 电源、USB-C、双路电机相线与编码器线束，板载指示灯正常点亮。
