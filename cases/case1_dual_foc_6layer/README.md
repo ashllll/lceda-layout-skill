@@ -51,3 +51,17 @@ python tools/gerber_gate.py --board cases/case1_dual_foc_6layer/expected/board.j
 | [![FOC_LL v1.0 实板上电特写](../../docs/images/case1_foc_hw_bench.jpg)](../../docs/images/case1_foc_hw_bench.jpg) | [![FOC_LL v1.0 双轮无刷电机联调实拍](../../docs/images/case1_foc_hw_dual_motor.jpg)](../../docs/images/case1_foc_hw_dual_motor.jpg) |
 
 已接 XT30 电源、USB-C、双路电机相线与编码器线束，板载指示灯正常点亮。
+
+## 6. 实机固件、上位机与闭环实验数据（`FOC_LL v2.0.0`）
+
+> 实测时分流电阻已更换为 **`0.03 Ω`（`R030`）**，配合 `INA181A2`（`50 V/V`）实现 `±1.10 A` 满量程；驱动电机为东兴威 `C2208`（`120 KV`, `7 PP`, `Rs = 10.6 Ω`, `Ls = 5.3 mH`），供电 `3S` 电池（`11.14 ~ 11.26 V`）。
+
+- **源码与上位机**：[FOC_LL/](FOC_LL/)（`App/`、`Core/`、`MDK-ARM/`、`FOC_LL.ioc`、`HostTool/`；为保持 `main` 轻量，未提交 CubeMX 可生成的 `Drivers/` 库）
+- **完整实验报告**：[FOC_LL/TEST_REPORT.md](FOC_LL/TEST_REPORT.md)
+- **核心实测亮点（全程零故障）**：
+  - `20 kHz` 电流内环：双轴同步堵转稳态误差 **`-0.6 ~ +0.5 mA`**，超调 `< 0.6%`；`10 s` 堵转 `Iq_meas` 物理上限 `+0.5244 A`；实时过流 `0.016 s` 关断并在 `2.000 s` 后自动恢复。
+  - 齿槽补偿 A/B：`30 RPM` 转速峰峰值 M0 **`44.36 → 10.06`（↓77%）**，M1 **`52.82 → 11.87`（↓78%）**。
+  - 极限转速优化（禁用弱磁 + `d` 轴优先限幅 + `FOC_DUTY_MARGIN=0.045`）：`11.2 V` 下由 `836 / 812 RPM` 提升至 **`1058.5 / 1052.2 RPM`**（`+26.6% / +29.5%`）；`±500 RPM` 连续 60 s 零跳变零故障。
+  - 位置环（`pos_kp=14, max_vel=20 rad/s`）：`+90°` 到位 `0.32~0.38 s`、`+360°` 稳态误差 `+0.09°`；锁轴手拧对抗峰值 `0.603 / 0.562 A`。
+  - **板载 `2 kHz` 零延迟电子轴（`follow`）**：绕过 USB/PC，`int64_t` 精确差分 + 速度前馈，实测 **`48.6 圈`（`-17379.8° / -17379.8°`）** 静差 **`0.0°`**。
+  - **已知硬件待修**：实贴 `U6` 为 `TCAN3413DR`（Pin 5 = `VIO` 接地），使用 `FDCAN2` 前需飞线至 `3V3` 或更换 `TCAN3414DR`。

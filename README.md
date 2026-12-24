@@ -152,6 +152,8 @@ curl -fsSL https://raw.githubusercontent.com/staystrongluo-eng/lceda-layout-skil
   </tr>
 </table>
 
+> 实机固件、**FOC_LL Studio** 上位机源码与完整闭环实验数据（`20 kHz` 电流环、齿槽 ↓78%、`1058 RPM` 极速、60 s 耐久、板载 `2 kHz` 零延迟随动 48.6 圈）：[源码目录](cases/case1_dual_foc_6layer/FOC_LL/) · [实验测试报告](cases/case1_dual_foc_6layer/FOC_LL/TEST_REPORT.md)
+
 **FOC_LL Board2 的重布线由 GPT-6.3 Astra 完成**
 
 | 顶层 · 双路驱动 | 底层 · 主控 |
