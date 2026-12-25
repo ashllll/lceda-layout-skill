@@ -87,13 +87,19 @@ def point_on_seg(px, py, x1, y1, x2, y2, tol=0.6):
     return False
 
 
+CONTROL_NET_SUFFIXES = (
+    "_EN", "_DIS", "_PG", "_PGOOD", "_OK", "_DET", "_MON", "_SENSE", "_SNS",
+    "_FB", "_CTRL", "_FAULT", "_NFAULT", "_FLT", "_RST", "_NRST", "_INT", "_ALERT",
+)
+
+
 def is_power_net(name):
     if not name:
         return False
     u = name.upper()
     if any(g in u for g in ("GND", "VSS")):
         return False
-    if u.startswith("ADC_"):
+    if u.startswith("ADC_") or u.endswith(CONTROL_NET_SUFFIXES):
         return False
     return any(tok in u for tok in POWER_NET_HINTS)
 
@@ -135,6 +141,7 @@ def check_sheet(path):
     comp_attrs = collections.defaultdict(list)
     wires = {}
     wire_lines = collections.defaultdict(list)
+    wire_net_attrs = collections.defaultdict(list)
     rects = []
     texts = []
 
@@ -156,6 +163,8 @@ def check_sheet(path):
             pid = d.get("parentId", "")
             if pid in comps:
                 comp_attrs[pid].append(d)
+            elif pid in wires:
+                wire_net_attrs[pid].append(d)
 
     # 1. Check A4 frame (SCH-SH-01)
     has_a4 = False
@@ -189,15 +198,20 @@ def check_sheet(path):
         elif x2 > TITLE_BLOCK_X1 and y1 < SAFE_TITLE_CLEARANCE_Y:
             issues.append(("WARN", "SCH-SH-03", f"Box [{x1},{x2}]x[{y1},{y2}] clearance above title block < 40 (Y1={y1} < {SAFE_TITLE_CLEARANCE_Y})"))
 
-    # 3. Check module titles (SCH-BX-06..08)
+    # 3. Check module titles vs bottom-left design note blocks (SCH-BX-06..08)
     for rid, tx in texts:
         val = tx.get("value", "").strip()
         if not val:
             continue
         x, y = tx.get("x", 0), tx.get("y", 0)
+        matched = [b for b in boxes if b[0] <= x <= b[1] and b[2] <= y <= b[3]]
+        is_note_block = ("\n" in val) or (not matched and x < TITLE_BLOCK_X1 and y < SAFE_TITLE_CLEARANCE_Y)
+        if is_note_block:
+            if x >= TITLE_BLOCK_X1 and y <= TITLE_BLOCK_Y2:
+                issues.append(("ERROR", "SCH-SH-03", f"Note text '{val[:24]}' intrudes into A4 title block"))
+            continue
         if (tx.get("color") or "").upper() != EXPECTED_TITLE_COLOR or tx.get("fontSize") != EXPECTED_TITLE_SIZE or not tx.get("fontWeight"):
             issues.append(("WARN", "SCH-BX-06", f"Title '{val[:24]}' style mismatch: color={tx.get('color')} sz={tx.get('fontSize')} bold={tx.get('fontWeight')}"))
-        matched = [b for b in boxes if b[0] <= x <= b[1] and b[2] <= y <= b[3]]
         if matched:
             b = matched[0]
             dx, dy = round(x - b[0], 1), round(y - b[3], 1)
@@ -285,6 +299,16 @@ def check_sheet(path):
         # Wire NET attributes are native wire net labels; SCH-NF-02 selects them for
         # dense-pin/direct in-box connections and reserves NetPort for wide spacing.
         touched_nets = set()
+        w_obj = wires.get(wid, {})
+        if isinstance(w_obj.get("net"), str) and w_obj["net"].strip():
+            touched_nets.add(w_obj["net"].strip())
+        for wa in wire_net_attrs.get(wid, []):
+            if str(wa.get("key", "")).upper() in ("NET", "NAME"):
+                wn = str(wa.get("value", "") or "").strip()
+                if wn:
+                    touched_nets.add(wn)
+                    if not wn.startswith("$") and not re.match(r"^[A-Z0-9_]+$", wn):
+                        issues.append(("WARN", "SCH-LB-07", f"Wire net '{wn}' is not UPPER_SNAKE_CASE"))
         for s in segs:
             x1, y1, x2, y2 = s.get("startX", 0), s.get("startY", 0), s.get("endX", 0), s.get("endY", 0)
             dx, dy = x2 - x1, y2 - y1

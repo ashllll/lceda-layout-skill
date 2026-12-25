@@ -7,7 +7,10 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "skills" / "lceda-sch-rules" / "scripts"))
+_SCH_SCRIPTS = ROOT / "skills" / "lceda-sch-rules" / "scripts"
+if not _SCH_SCRIPTS.is_dir():
+    _SCH_SCRIPTS = ROOT.parent / "lceda-sch-rules" / "scripts"
+sys.path.insert(0, str(_SCH_SCRIPTS))
 
 import check_sch_rules
 
@@ -187,6 +190,30 @@ class TestSchRulesChecker(unittest.TestCase):
             p.write_text(content, encoding="utf-8")
             _, issues = check_sch_rules.check_sheet(str(p))
         self.assertNotIn("SCH-NF-02", {rid for _, rid, _ in issues})
+
+    def test_wire_net_power_styling_and_multiline_note_exclusion(self):
+        content = _build_minimal_esch2()
+        # Uncolored wire labeled with power net VBUS_5V via native wire NET attr -> must trigger SCH-WR-01
+        content += _rec({"type": "WIRE", "ticket": 1, "id": "w_vbus_bad"}, {"zIndex": 4}) + "\n"
+        content += _rec({"type": "LINE", "ticket": 1, "id": "l_vbus_bad"}, {
+            "lineGroup": "w_vbus_bad", "startX": 60, "startY": 550, "endX": 120, "endY": 550,
+            "strokeColor": None, "strokeWidth": 1,
+        }) + "\n"
+        content += _rec({"type": "ATTR", "ticket": 1, "id": "a_vbus_bad"}, {
+            "parentId": "w_vbus_bad", "key": "NET", "value": "VBUS_5V",
+        }) + "\n"
+        # Bottom-left multi-line note block outside module boxes (x=50 < 460, y=120 < 230) -> must NOT trigger SCH-BX-06
+        content += _rec({"type": "TEXT", "ticket": 1, "id": "t_note"}, {
+            "x": 50, "y": 120, "fontSize": 9, "fontWeight": False,
+            "color": "#333333", "value": "NOTES:\n1. VBUS_5V output only",
+        }) + "\n"
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "1_PWR.esch2"
+            p.write_text(content, encoding="utf-8")
+            _, issues = check_sch_rules.check_sheet(str(p))
+        rids = {rid for _, rid, _ in issues}
+        self.assertIn("SCH-WR-01", rids)
+        self.assertNotIn("SCH-BX-06", rids)
 
 
 if __name__ == "__main__":
