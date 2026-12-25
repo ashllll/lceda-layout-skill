@@ -4,7 +4,7 @@
 
 > #嘉立创EDA AI生态热身赛
 >
-> **最新版本 v0.6.1** · [更新日志](CHANGELOG.md) · [v0.6.0 发布归档](https://github.com/staystrongluo-eng/lceda-layout-skill/releases/tag/v0.6.0)
+> **最新版本 v0.6.0** · [更新日志](CHANGELOG.md) · [正式发布](https://github.com/staystrongluo-eng/lceda-layout-skill/releases/tag/v0.6.0)
 >
 > **外部研究案例收录**：MIT CSAIL 计算设计与制造研究组（CDFG）的公开持续更新综述 [On the Opportunities and Risks of Frontier Models for 3D Modeling, Computational Design and Robotics](https://mit-cdfg.github.io/Survey-AI-for-3D-modeling-Robotics/#:~:text=Six-layer%20motor-driver%20board%20revised) 将本仓库 FOC_LL 六层双路电机驱动板（包括 Board2）列为工业设计与 CAD 案例 **I58**，署名 `staystrongluo-eng`，证据等级为 **Rank 1 · Code**（有公开代码/工程证据，不是竞赛排名）。该收录不代表 MIT CSAIL 对本 Skill 的认证、合作或性能背书。
 >
@@ -84,7 +84,7 @@
 | **[`references/cli_workflow.md`](references/cli_workflow.md)** | **按需模块：质检与 CLI 闭环** | P1–P4 原生质检流水线、`lceda-pro` 官方 CLI 调用命令与 5 项实测避坑指南 |
 | **[`skills/lceda-sch-rules/SKILL.md`](skills/lceda-sch-rules/SKILL.md)** | **独立 Skill：原理图画图规范** | 嘉立创EDA专业版 A4 分页分区框、编号标题、栅格节距、电源红粗线与正交走线、0 贴脚符号化端口与分域地、属性精简与 `.esch2` 自动体检脚本（`SCH-*` 独立编号，与 PCB 规则零冲突） |
 | **[`rules/LCEDA-RULES.md`](rules/LCEDA-RULES.md)** | **完整人工规范原文** | 资深硬件工程师全量布板规范与案例细节 |
-| **[`rules/lceda-rules.yaml`](rules/lceda-rules.yaml)** | **机器可读判据（19 条，12 条 active）** | 供 `route_score.py` 读取的自动化评分阈值与规则清单 |
+| **[`rules/lceda-rules.yaml`](rules/lceda-rules.yaml)** | **机器可读判据（21 条，15 条 active）** | 供 `route_score.py` 读取的自动化评分阈值与规则清单 |
 | **[`tools/`](tools/)** | **原生工具链与 CLI 桥接** | `epru_reader.py` / `route_score.py` / `cli_bridge.py` / `drc_triage.py` / `gerber_gate.py` / `extract_layout.py` / `visual_report.py` / `auto_cleaner.py` |
 
 ### 2. 一键添加本 Skill（任选一种）
@@ -138,6 +138,21 @@ curl -fsSL https://raw.githubusercontent.com/staystrongluo-eng/lceda-layout-skil
     <td width="33%" align="center"><img src="docs/images/case1_foc_pcb_layout.png" alt="FOC_LL 2D Layout" width="100%" /></td>
   </tr>
 </table>
+
+**`FOC_LL v1.0`（Board1）实板焊接与联调实拍**（仅供原板参考，不适用于下方 Board2 重布线副本）
+
+<table>
+  <tr>
+    <th width="50%" align="center">实板上电特写（透明 3D 打印底壳 + 指示灯点亮）</th>
+    <th width="50%" align="center">双轮无刷电机台架联调实拍</th>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><a href="docs/images/case1_foc_hw_bench.jpg"><img src="docs/images/case1_foc_hw_bench.jpg" alt="FOC_LL v1.0 实板上电特写" width="100%" /></a></td>
+    <td width="50%" align="center"><a href="docs/images/case1_foc_hw_dual_motor.jpg"><img src="docs/images/case1_foc_hw_dual_motor.jpg" alt="FOC_LL v1.0 双轮无刷电机联调实拍" width="100%" /></a></td>
+  </tr>
+</table>
+
+> 实机固件、**FOC_LL Studio** 上位机源码与完整闭环实验数据（`20 kHz` 电流环、齿槽 ↓78%、`1058 RPM` 极速、60 s 耐久、板载 `2 kHz` 零延迟随动 48.6 圈）：[源码目录](cases/case1_dual_foc_6layer/FOC_LL/) · [实验测试报告](cases/case1_dual_foc_6layer/FOC_LL/TEST_REPORT.md)
 
 **FOC_LL Board2 的重布线由 GPT-6.3 Astra 完成**
 

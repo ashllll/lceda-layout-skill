@@ -3,7 +3,7 @@
 # - 工程内部坐标与线宽单位为 mil（1 mil = 0.0254 mm），epru_reader.py 已统一换算为 mm。
 # - status: active 表示已在 tools/route_score.py 中实现自动核验；status: todo 表示待后续迭代补齐。
 
-version: "0.6.1"
+version: "0.6.0"
 source_doc: "rules/LCEDA-RULES.md"
 
 rules:

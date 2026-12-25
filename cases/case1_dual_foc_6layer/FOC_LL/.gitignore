@@ -1,0 +1,9 @@
+Drivers/
+MDK-ARM/FOC_LL/
+MDK-ARM/RTE/
+MDK-ARM/*.uvoptx
+MDK-ARM/*.lst
+MDK-ARM/build*.log
+MDK-ARM/JLink*
+HostTool/__pycache__/
+*.pyc

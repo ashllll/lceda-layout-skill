@@ -3,7 +3,7 @@ name: lceda-layout-skill
 description: 嘉立创EDA专业版全品类工程级绘板与审板 Skill（渐进式按需加载版）：Phase 0-4 强制暂停门禁与实测回执、网表封装与嘉立创经济工艺防呆、器件手册前置、4/6 层叠层分地、全场景按需规范（开关电源多拓扑/电机与BMS/高速数字/射频无线/高精度模拟音频/工业车载抗扰）、独立审板模式（P0/P1/P2）、几何美学与反例拦截、官方 lceda-pro CLI 无头覆铜与严格 DRC 闭环。
 ---
 
-# SKILL: LCEDA 规则驱动 AI 画板全流程规范（v0.6.1 精简核心）
+# SKILL: LCEDA 规则驱动 AI 画板全流程规范（v0.6.0 精简核心）
 
 > 定位：面向嘉立创EDA专业版的工程级绘板规范、只读审板与原生质检闭环。完整人工规范见 `rules/LCEDA-RULES.md`，机检判据见 `rules/lceda-rules.yaml`。
 
