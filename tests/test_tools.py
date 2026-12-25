@@ -35,6 +35,33 @@ class TestEpruUnitConversion(unittest.TestCase):
         self.assertAlmostEqual(board["board_outline_mm"]["width_mm"], 62.0, places=2)
         self.assertAlmostEqual(board["board_outline_mm"]["height_mm"], 42.0, places=2)
 
+    def test_epcb2_wal_tombstone_folding_and_non_copper_separation(self):
+        raw_lines = [
+            '{"type":"DOCHEAD","ticket":1}||{"docType":"PCB","uuid":"pcb1"}|',
+            '{"type":"LAYER","ticket":1,"id":"[\\"LAYER\\",1]"}||{"layerId":1,"layerName":"TopLayer","layerType":"TOP","use":true}|',
+            '{"type":"LAYER","ticket":1,"id":"[\\"LAYER\\",3]"}||{"layerId":3,"layerName":"TopSilkLayer","layerType":"SILK","use":true}|',
+            '{"type":"COMPONENT","ticket":10,"id":"c_old"}||{"x":100,"y":100,"layerId":1,"attrs":{"Designator":"U_OLD"}}|',
+            '{"type":"COMPONENT","ticket":20,"id":"c_old"}||null|',
+            '{"type":"COMPONENT","ticket":21,"id":"c_live"}||{"x":200,"y":200,"layerId":1,"attrs":{"Designator":"U1"}}|',
+            '{"type":"VIA","ticket":10,"id":"v1"}||{"centerX":100,"centerY":100,"holeDiameter":11.811,"viaDiameter":23.622,"netName":"GND"}|',
+            '{"type":"VIA","ticket":30,"id":"v1"}||{"centerX":300,"centerY":400,"holeDiameter":11.811,"viaDiameter":23.622,"netName":"GND"}|',
+            '{"type":"LINE","ticket":15,"id":"ln_cu"}||{"layerId":1,"netName":"3V3","startX":0,"startY":0,"endX":100,"endY":0,"width":10}|',
+            '{"type":"LINE","ticket":16,"id":"ln_silk"}||{"layerId":3,"netName":"","startX":0,"startY":0,"endX":50,"endY":50,"width":6}|',
+            '{"type":"POLY","ticket":10,"id":"out1"}||{"layerId":11,"path":["R",0,1000,1000,1000,0,0]}|',
+            '{"type":"POLY","ticket":25,"id":"out1"}||{"layerId":11,"path":["R",0,2000,2000,2000,0,0]}|',
+        ]
+        with tempfile.TemporaryDirectory() as td:
+            ep = Path(td) / "wal_test.epcb2"
+            ep.write_text("\n".join(raw_lines) + "\n", encoding="utf-8")
+            board = epru_reader.parse_epru(ep)
+        self.assertEqual(board["summary"]["component_count"], 1)
+        self.assertEqual(board["components"][0]["designator"], "U1")
+        self.assertEqual(board["summary"]["via_count"], 1)
+        self.assertAlmostEqual(board["vias"][0]["x_mm"], 300 * 0.0254, places=3)
+        self.assertEqual(board["summary"]["line_count"], 1)
+        self.assertEqual(board["summary"]["graphic_line_count"], 1)
+        self.assertAlmostEqual(board["board_outline_mm"]["width_mm"], 2000 * 0.0254, places=2)
+
 
 class TestRouteScore(unittest.TestCase):
     def test_load_rules_and_evaluate_case1(self):
@@ -80,6 +107,55 @@ class TestRouteScore(unittest.TestCase):
         worse = {"cost_score": {"total": 1200.0}}
         self.assertTrue(route_score.compare_audits(before, better)["improved"])
         self.assertTrue(route_score.compare_audits(before, worse)["rollback_required"])
+
+    def test_via_in_solder_mask_and_l4_double_mirror_detection(self):
+        rules = route_score.load_rules_yaml(ROOT / "rules/lceda-rules.yaml")
+        synthetic_board = {
+            "source_file": "dfm_mask_silk.epcb2",
+            "layers": [
+                {"layer_id": 1, "layer_name": "TopLayer", "layer_type": "TOP"},
+                {"layer_id": 3, "layer_name": "TopSilkLayer", "layer_type": "SILK"},
+                {"layer_id": 4, "layer_name": "BottomSilkLayer", "layer_type": "SILK"},
+            ],
+            "components": [],
+            "pads": [
+                {
+                    "component_id": "c1",
+                    "designator": "C1",
+                    "pad_num": "1",
+                    "net": "GND",
+                    "layer_id": 1,
+                    "pad_type": "SMD",
+                    "x_mm": 10.0,
+                    "y_mm": 10.0,
+                    "width_mm": 1.0,
+                    "height_mm": 1.0,
+                    "hole_mm": 0.0,
+                    "angle_deg": 0.0,
+                    "top_solder_exp_mm": 0.05,
+                }
+            ],
+            # Via center at x=10.67: dist to pad copper edge (10.5) is 0.17mm > hole_r+0.01 (0.16mm),
+            # so not Via-in-Pad, but dist to GTS edge (10.55) is 0.12mm < hole_r (0.15mm) -> Via-in-GTS!
+            "vias": [
+                {"id": "v_gts", "net": "GND", "x_mm": 10.67, "y_mm": 10.0, "hole_mm": 0.3, "diameter_mm": 0.6}
+            ],
+            "lines": [
+                # Non-copper silk line passed in lines[] must be filtered out
+                {"id": "l_silk", "net": "", "layer_id": 3, "start_mm": [0.0, 0.0], "end_mm": [1.0, 2.0], "length_mm": 2.236, "angle_deg": 63.43}
+            ],
+            "strings": [
+                {"id": "s_l4_bad", "text": "GND", "layer_id": 4, "x_mm": 5.0, "y_mm": 5.0, "height_mm": 1.0, "stroke_width_mm": 0.15, "mirror": True},
+                {"id": "s_l4_ok", "text": "3V3", "layer_id": 4, "x_mm": 8.0, "y_mm": 5.0, "height_mm": 1.0, "stroke_width_mm": 0.15, "mirror": False},
+            ],
+        }
+        audit = route_score.evaluate_board(synthetic_board, rules)
+        m = audit["metrics"]
+        self.assertEqual(m["total_lines"], 0)
+        self.assertEqual(m["via_in_pad_count"], 0)
+        self.assertEqual(m["via_in_solder_mask_count"], 1)
+        self.assertEqual(m["silkscreen_issue_count"], 1)
+        self.assertEqual(audit["violations_sample"]["silkscreen_issues"][0]["issue_type"], "l4_double_mirror")
 
 
 class TestDrcTriageAndCircuitBreaker(unittest.TestCase):

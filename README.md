@@ -4,7 +4,7 @@
 
 > #嘉立创EDA AI生态热身赛
 >
-> **最新版本 v0.6.0** · [更新日志](CHANGELOG.md) · [正式发布](https://github.com/staystrongluo-eng/lceda-layout-skill/releases/tag/v0.6.0)
+> **最新版本 v0.6.1** · [更新日志](CHANGELOG.md) · [v0.6.0 发布归档](https://github.com/staystrongluo-eng/lceda-layout-skill/releases/tag/v0.6.0)
 >
 > **外部研究案例收录**：MIT CSAIL 计算设计与制造研究组（CDFG）的公开持续更新综述 [On the Opportunities and Risks of Frontier Models for 3D Modeling, Computational Design and Robotics](https://mit-cdfg.github.io/Survey-AI-for-3D-modeling-Robotics/#:~:text=Six-layer%20motor-driver%20board%20revised) 将本仓库 FOC_LL 六层双路电机驱动板（包括 Board2）列为工业设计与 CAD 案例 **I58**，署名 `staystrongluo-eng`，证据等级为 **Rank 1 · Code**（有公开代码/工程证据，不是竞赛排名）。该收录不代表 MIT CSAIL 对本 Skill 的认证、合作或性能背书。
 >

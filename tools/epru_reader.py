@@ -187,6 +187,39 @@ def _convert_rule_values_from_mil(obj: Any) -> Any:
     return obj
 
 
+def _fold_doc_records(raw_records: List[Tuple[int, Dict[str, Any], Any]]) -> List[Tuple[Dict[str, Any], Dict[str, Any]]]:
+    """按 (type, id) 与递增 (ticket, seq) 折叠 .epcb2 追加式事务日志，并剔除 null/空墓碑记录。"""
+    folded: Dict[Tuple[str, str], Tuple[int, int, Dict[str, Any], Any]] = {}
+    order_keys: List[Tuple[str, str]] = []
+    for seq, header, body in raw_records:
+        rtype = str(header.get("type", "UNKNOWN"))
+        raw_id = header.get("id")
+        if raw_id is None or raw_id == "":
+            if rtype == "LAYER" and isinstance(body, dict) and body.get("layerId") is not None:
+                key_id = f"LAYER_{body.get('layerId')}"
+            else:
+                key_id = rtype
+        else:
+            key_id = str(raw_id)
+        key = (rtype, key_id)
+        tk_raw = header.get("ticket", 0)
+        tk = int(tk_raw) if isinstance(tk_raw, (int, float)) else 0
+        if key not in folded:
+            order_keys.append(key)
+            folded[key] = (tk, seq, header, body)
+        else:
+            prev_tk, prev_seq, _, _ = folded[key]
+            if (tk, seq) >= (prev_tk, prev_seq):
+                folded[key] = (tk, seq, header, body)
+
+    live: List[Tuple[Dict[str, Any], Dict[str, Any]]] = []
+    for key in order_keys:
+        _, _, h, b = folded[key]
+        if isinstance(b, dict):
+            live.append((h, b))
+    return live
+
+
 def parse_epru(input_path: Path) -> Dict[str, Any]:
     """解析 .epro2 / .epru / .eprj3 工程文件为标准化板级图模型（board.json）。"""
     input_path = Path(input_path)
@@ -196,8 +229,9 @@ def parse_epru(input_path: Path) -> Dict[str, Any]:
     cur_doc: Optional[Dict[str, Any]] = None
     parse_errors = 0
     total_records = 0
+    tombstone_or_overwritten = 0
 
-    for line in raw_lines:
+    for seq, line in enumerate(raw_lines):
         if not line.strip():
             continue
         total_records += 1
@@ -209,17 +243,25 @@ def parse_epru(input_path: Path) -> Dict[str, Any]:
         b_str = rest[:-1] if rest.endswith("|") else rest
         try:
             header = json.loads(h_str)
-            body = json.loads(b_str) if b_str else {}
+            body = json.loads(b_str) if b_str.strip() else None
         except json.JSONDecodeError:
             parse_errors += 1
             continue
 
         rtype = header.get("type")
         if rtype == "DOCHEAD":
-            cur_doc = {"head": body, "records": []}
+            if not isinstance(body, dict):
+                parse_errors += 1
+                continue
+            cur_doc = {"head": body, "raw_records": [], "records": []}
             docs.append(cur_doc)
         elif cur_doc is not None:
-            cur_doc["records"].append((header, body))
+            cur_doc["raw_records"].append((seq, header, body))
+
+    for d in docs:
+        raw_cnt = len(d["raw_records"])
+        d["records"] = _fold_doc_records(d["raw_records"])
+        tombstone_or_overwritten += max(0, raw_cnt - len(d["records"]))
 
     pcb_docs = [d for d in docs if d["head"].get("docType") == "PCB"]
     if not pcb_docs:
@@ -253,13 +295,24 @@ def parse_epru(input_path: Path) -> Dict[str, Any]:
     components: List[Dict[str, Any]] = []
     pads: List[Dict[str, Any]] = []
     lines: List[Dict[str, Any]] = []
+    graphic_lines: List[Dict[str, Any]] = []
+    strings: List[Dict[str, Any]] = []
+    designator_attrs: List[Dict[str, Any]] = []
     vias: List[Dict[str, Any]] = []
     pours: List[Dict[str, Any]] = []
     regions: List[Dict[str, Any]] = []
     nets: Dict[str, Dict[str, Any]] = {}
     rules: List[Dict[str, Any]] = []
-    board_outline: Optional[Dict[str, float]] = None
+    outline_bboxes: List[Dict[str, float]] = []
     record_counts: Counter[str] = Counter()
+
+    def _is_copper_layer(lid: int) -> bool:
+        if lid in (1, 2) or (15 <= lid <= 46):
+            return True
+        linfo = layers.get(lid)
+        if linfo and str(linfo.get("layer_type", "")).upper() in {"TOP", "BOTTOM", "SIGNAL", "PLANE", "INTERNAL_PLANE"}:
+            return True
+        return False
 
     for header, body in pcb["records"]:
         rtype = header.get("type", "UNKNOWN")
@@ -324,13 +377,17 @@ def parse_epru(input_path: Path) -> Dict[str, Any]:
                     pad_layer = int(fb.get("layerId", clayer))
                     if pad_layer in (1, 2):
                         pad_layer = clayer
+                    top_solder_exp = fb.get("topSolderExpansion")
+                    bot_solder_exp = fb.get("bottomSolderExpansion")
+                    top_paste_exp = fb.get("topPasteExpansion")
+                    bot_paste_exp = fb.get("bottomPasteExpansion")
                     pads.append({
                         "component_id": cid,
                         "designator": designator,
                         "pad_num": pnum,
                         "net": pad_net_map.get((cid, pnum), str(fb.get("netName", "") or "")),
                         "layer_id": pad_layer,
-                        "pad_type": "THT" if (hole_w_mm > 0 or hole_h_mm > 0) else "SMD",
+                        "pad_type": "THT" if (hole_w_mm > 0 or hole_h_mm > 0 or int(fb.get("layerId", clayer)) == 12) else "SMD",
                         "pad_shape": str(dp.get("padType", "unknown")),
                         "x_mm": gx_mm,
                         "y_mm": gy_mm,
@@ -338,6 +395,10 @@ def parse_epru(input_path: Path) -> Dict[str, Any]:
                         "height_mm": round(float(dp.get("height", 0.0)) * MIL_TO_MM, 4),
                         "hole_mm": max(hole_w_mm, hole_h_mm),
                         "angle_deg": eff_ang,
+                        "top_solder_exp_mm": round(float(top_solder_exp) * MIL_TO_MM, 4) if isinstance(top_solder_exp, (int, float)) else 0.0508,
+                        "bottom_solder_exp_mm": round(float(bot_solder_exp) * MIL_TO_MM, 4) if isinstance(bot_solder_exp, (int, float)) else 0.0508,
+                        "top_paste_disabled": isinstance(top_paste_exp, (int, float)) and float(top_paste_exp) < -1000.0,
+                        "bottom_paste_disabled": isinstance(bot_paste_exp, (int, float)) and float(bot_paste_exp) < -1000.0,
                     })
         elif rtype == "PAD":
             dp = body.get("defaultPad") if isinstance(body.get("defaultPad"), dict) else {}
@@ -389,6 +450,7 @@ def parse_epru(input_path: Path) -> Dict[str, Any]:
                 "points_mm": pts,
             })
         elif rtype == "LINE":
+            lid_ln = int(body.get("layerId", 0))
             sx = float(body.get("startX", 0.0)) * MIL_TO_MM
             sy = float(body.get("startY", 0.0)) * MIL_TO_MM
             ex = float(body.get("endX", 0.0)) * MIL_TO_MM
@@ -396,15 +458,49 @@ def parse_epru(input_path: Path) -> Dict[str, Any]:
             dx, dy = ex - sx, ey - sy
             length = math.hypot(dx, dy)
             angle = math.degrees(math.atan2(dy, dx)) % 180.0
-            lines.append({
+            ln_item = {
                 "id": header.get("id", ""),
                 "net": body.get("netName", ""),
-                "layer_id": int(body.get("layerId", 0)),
+                "layer_id": lid_ln,
                 "start_mm": [round(sx, 4), round(sy, 4)],
                 "end_mm": [round(ex, 4), round(ey, 4)],
                 "width_mm": round(float(body.get("width", 0.0)) * MIL_TO_MM, 4),
                 "length_mm": round(length, 4),
                 "angle_deg": round(angle, 2),
+            }
+            if _is_copper_layer(lid_ln):
+                lines.append(ln_item)
+            else:
+                graphic_lines.append(ln_item)
+                if lid_ln == 11:
+                    outline_bboxes.append({
+                        "min_x_mm": min(sx, ex),
+                        "min_y_mm": min(sy, ey),
+                        "max_x_mm": max(sx, ex),
+                        "max_y_mm": max(sy, ey),
+                    })
+        elif rtype == "STRING":
+            strings.append({
+                "id": str(header.get("id", "")),
+                "text": str(body.get("text", "") or ""),
+                "layer_id": int(body.get("layerId", 3)),
+                "x_mm": round(float(body.get("x", 0.0)) * MIL_TO_MM, 4),
+                "y_mm": round(float(body.get("y", 0.0)) * MIL_TO_MM, 4),
+                "height_mm": round(float(body.get("fontSize", 0.0)) * MIL_TO_MM, 4),
+                "stroke_width_mm": round(float(body.get("strokeWidth", 0.0)) * MIL_TO_MM, 4),
+                "mirror": bool(body.get("mirror", False)),
+            })
+        elif rtype == "ATTR" and body.get("key") == "Designator" and body.get("valueVisible"):
+            designator_attrs.append({
+                "id": str(header.get("id", "")),
+                "parent_id": str(body.get("parentId", "")),
+                "value": str(body.get("value", "") or ""),
+                "layer_id": int(body.get("layerId", 3)),
+                "x_mm": round(float(body.get("x") or 0.0) * MIL_TO_MM, 4),
+                "y_mm": round(float(body.get("y") or 0.0) * MIL_TO_MM, 4),
+                "height_mm": round(float(body.get("fontSize") or 0.0) * MIL_TO_MM, 4),
+                "stroke_width_mm": round(float(body.get("strokeWidth") or 0.0) * MIL_TO_MM, 4),
+                "mirror": bool(body.get("mirror", False)),
             })
         elif rtype == "VIA":
             vias.append({
@@ -433,10 +529,12 @@ def parse_epru(input_path: Path) -> Dict[str, Any]:
                     "is_positive_net": bool(body.get("isPositiveNet", False)),
                     "equal_length_group": body.get("equalLengthGroupName"),
                 }
-        elif rtype == "POLY" and body.get("layerId") == 11 and board_outline is None:
+        elif rtype == "POLY" and body.get("layerId") == 11:
             path_tokens = body.get("path", [])
             if isinstance(path_tokens, list):
-                board_outline = _extract_poly_bbox_mm(path_tokens)
+                bb = _extract_poly_bbox_mm(path_tokens)
+                if bb:
+                    outline_bboxes.append(bb)
         elif rtype == "RULE":
             ctx = body.get("ruleContext", {})
             declared_unit = ctx.get("unit") if isinstance(ctx, dict) else None
@@ -450,15 +548,31 @@ def parse_epru(input_path: Path) -> Dict[str, Any]:
                 "context_mm": converted_ctx,
             })
 
+    board_outline: Optional[Dict[str, float]] = None
+    if outline_bboxes:
+        min_x = min(b["min_x_mm"] for b in outline_bboxes)
+        min_y = min(b["min_y_mm"] for b in outline_bboxes)
+        max_x = max(b["max_x_mm"] for b in outline_bboxes)
+        max_y = max(b["max_y_mm"] for b in outline_bboxes)
+        board_outline = {
+            "min_x_mm": round(min_x, 4),
+            "min_y_mm": round(min_y, 4),
+            "max_x_mm": round(max_x, 4),
+            "max_y_mm": round(max_y, 4),
+            "width_mm": round(max_x - min_x, 4),
+            "height_mm": round(max_y - min_y, 4),
+        }
+
     active_nets = sorted({ln["net"] for ln in lines if ln["net"]} | {v["net"] for v in vias if v["net"]})
 
     return {
-        "schema_version": "1.0",
+        "schema_version": "1.1",
         "source_file": str(input_path.name),
         "epru_entry": source_name,
         "project_meta": project_meta,
         "parse_stats": {
             "total_records": total_records,
+            "folded_tombstones_or_updates": tombstone_or_overwritten,
             "parse_errors": parse_errors,
             "document_count": len(docs),
             "pcb_record_counts": dict(record_counts),
@@ -472,6 +586,9 @@ def parse_epru(input_path: Path) -> Dict[str, Any]:
             "defined_net_count": len(nets),
             "routed_net_count": len(active_nets),
             "line_count": len(lines),
+            "graphic_line_count": len(graphic_lines),
+            "string_count": len(strings),
+            "visible_designator_count": len(designator_attrs),
             "total_track_length_mm": round(sum(ln["length_mm"] for ln in lines), 2),
             "via_count": len(vias),
             "teardrop_count": record_counts.get("TEARDROP", 0),
@@ -484,6 +601,9 @@ def parse_epru(input_path: Path) -> Dict[str, Any]:
         "components": components,
         "pads": pads,
         "lines": lines,
+        "graphic_lines": graphic_lines,
+        "strings": strings,
+        "designator_attrs": designator_attrs,
         "vias": vias,
         "pours": pours,
         "regions": regions,

@@ -3,7 +3,7 @@
 # - 工程内部坐标与线宽单位为 mil（1 mil = 0.0254 mm），epru_reader.py 已统一换算为 mm。
 # - status: active 表示已在 tools/route_score.py 中实现自动核验；status: todo 表示待后续迭代补齐。
 
-version: "0.6.0"
+version: "0.6.1"
 source_doc: "rules/LCEDA-RULES.md"
 
 rules:
@@ -128,12 +128,28 @@ rules:
     status: active
 
   - id: "DFM-02"
-    判据: "位号与极性丝印严禁与裸露焊盘或开窗过孔重叠，确保焊接与维修可读性"
+    判据: "丝印字高 >=0.80 mm、线宽 >=0.15 mm，L4 底层丝印保持 mirror=false（防双重镜像反字），且禁压阻焊开窗"
     单位: "count"
     阈值: 0
-    证据字段: "silkscreens[].bbox_mm, pads[].bbox_mm"
-    来源§: "SKILL §3.5"
-    status: todo
+    证据字段: "strings[], designator_attrs[], gerber_gate.cam_dfm.silkscreen_on_solder_mask"
+    来源§: "SKILL §3.5 / references/ei_dfm_mech.md §2"
+    status: active
+
+  - id: "DFM-03"
+    判据: "未声明树脂塞孔时，邻近过孔钻孔严禁落入贴片焊盘阻焊开窗（Via-in-GTS/GBS 虹吸漏锡风险）"
+    单位: "count"
+    阈值: 0
+    证据字段: "vias[].xy_mm, pads[].top_solder_exp_mm, gerber_gate.cam_dfm.via_drill_in_solder_mask"
+    来源§: "references/ei_dfm_mech.md §2"
+    status: active
+
+  - id: "DFM-04"
+    判据: "通孔焊盘/弹簧顶针保持 0 钢网开孔，>=2.0 mm² 贴片散热焊盘采用 50%~70% 田字格分窗（禁 >80% 整块开孔）"
+    单位: "count"
+    阈值: 0
+    证据字段: "gerber_gate.cam_dfm.tht_paste_hits, gerber_gate.cam_dfm.ep_solid_paste_warnings"
+    来源§: "references/ei_dfm_mech.md §2"
+    status: active
 
   - id: "EI-01"
     判据: "Wi-Fi / BLE / 2.4G 板载天线净空区投影内所有层严禁存在铺铜、走线与器件"

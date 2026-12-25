@@ -136,12 +136,23 @@ def evaluate_board(board: Dict[str, Any], rules: Dict[str, Any]) -> Dict[str, An
     sw_max_area_mm2 = float(rule_map.get("PW-10", {}).get("阈值", 100.0))
     parallel_w_factor = float(rule_map.get("RT-23", {}).get("阈值", 2.0))
 
-    lines = board.get("lines", [])
+    layer_names = {l["layer_id"]: l["layer_name"] for l in board.get("layers", [])}
+    layer_types = {int(l["layer_id"]): str(l.get("layer_type", "")).upper() for l in board.get("layers", []) if "layer_id" in l}
+
+    def _is_copper_line(ln_obj: Dict[str, Any]) -> bool:
+        raw_lid = ln_obj.get("layer_id")
+        if raw_lid is None:
+            return True
+        lid_val = int(raw_lid)
+        if lid_val in (1, 2) or (15 <= lid_val <= 46):
+            return True
+        return layer_types.get(lid_val, "") in {"TOP", "BOTTOM", "SIGNAL", "PLANE", "INTERNAL_PLANE"}
+
+    lines = [ln for ln in board.get("lines", []) if _is_copper_line(ln)]
     vias = board.get("vias", [])
     components = board.get("components", [])
     pads = board.get("pads", [])
     pours = board.get("pours", [])
-    layer_names = {l["layer_id"]: l["layer_name"] for l in board.get("layers", [])}
 
     # 1. 线段级统计（方向、长斜拉线、碎片段、分层）
     non_45_segments: List[Dict[str, Any]] = []
@@ -281,9 +292,11 @@ def evaluate_board(board: Dict[str, Any], rules: Dict[str, Any]) -> Dict[str, An
         net_seg_counts[ln["net"]] += 1
 
     # 5.1 DFM-01: 盘中孔检测（Via-in-Pad，仅核查未声明树脂塞孔时的 SMD 贴片焊盘）
+    #     DFM-03: 邻近过孔钻孔侵入 SMD 焊盘阻焊开窗（Via-in-Solder-Mask 虹吸风险）
     smd_pads = [pd for pd in pads if str(pd.get("pad_type", "SMD")).upper() == "SMD"]
     via_in_pad_violations: List[Dict[str, Any]] = []
     via_in_pad_declared: List[Dict[str, Any]] = []
+    via_in_solder_mask_violations: List[Dict[str, Any]] = []
     # 制造工艺须由用户按当前板明确声明，不能从文件名或过孔几何推断。
     fab = board.get("fabrication", {})
     approved = set(fab.get("resin_plugged_via_ids", [])) if isinstance(fab, dict) and isinstance(fab.get("resin_plugged_via_ids"), list) else set()
@@ -294,10 +307,16 @@ def evaluate_board(board: Dict[str, Any], rules: Dict[str, Any]) -> Dict[str, An
         for pd in smd_pads:
             pw = float(pd.get("width_mm", 0.0))
             ph = float(pd.get("height_mm", 0.0))
-            max_span = max(pw, ph) + hole_r + 0.5
+            solder_exp = float(
+                pd.get("bottom_solder_exp_mm", 0.0508)
+                if int(pd.get("layer_id", 1)) == 2
+                else pd.get("top_solder_exp_mm", 0.0508)
+            )
+            max_span = max(pw, ph) + max(0.0, solder_exp) + hole_r + 0.5
             if abs(vx - float(pd["x_mm"])) > max_span or abs(vy - float(pd["y_mm"])) > max_span:
                 continue
-            if _dist_point_to_rotated_pad(vx, vy, pd) <= hole_r + 0.01:
+            dist_pad = _dist_point_to_rotated_pad(vx, vy, pd)
+            if dist_pad <= hole_r + 0.01:
                 target = via_in_pad_declared if v.get("id") in approved and v.get("net") and v.get("net") == pd.get("net") else via_in_pad_violations
                 target.append({
                     "rule_id": "DFM-01",
@@ -312,6 +331,69 @@ def evaluate_board(board: Dict[str, Any], rules: Dict[str, Any]) -> Dict[str, An
                     "pad_size_mm": [round(pw, 3), round(ph, 3)],
                     "pad_shape": pd.get("pad_shape", "unknown"),
                     "geometry": "rotated_bbox_candidate",
+                })
+            elif solder_exp > -0.5 and v.get("id") not in approved:
+                eff_exp = max(0.0, solder_exp)
+                mask_box = {
+                    "x_mm": pd["x_mm"],
+                    "y_mm": pd["y_mm"],
+                    "width_mm": pw + 2.0 * eff_exp,
+                    "height_mm": ph + 2.0 * eff_exp,
+                    "angle_deg": pd.get("angle_deg", 0.0),
+                }
+                if _dist_point_to_rotated_pad(vx, vy, mask_box) < hole_r - 0.005:
+                    via_in_solder_mask_violations.append({
+                        "rule_id": "DFM-03",
+                        "severity": "P1",
+                        "designator": pd.get("designator", ""),
+                        "pad_num": pd.get("pad_num", ""),
+                        "net": v.get("net") or pd.get("net", ""),
+                        "layer": layer_names.get(int(pd.get("layer_id", 1)), f"Layer_{pd.get('layer_id', 1)}"),
+                        "via_id": v.get("id", ""),
+                        "via_xy_mm": [round(vx, 4), round(vy, 4)],
+                        "hole_mm": round(hole_r * 2.0, 4),
+                        "pad_edge_dist_mm": round(dist_pad, 4),
+                        "solder_exp_mm": round(eff_exp, 4),
+                    })
+
+    # 5.1b DFM-02: 丝印字号/线宽可读性与 L4 底层丝印 mirror=true 双重镜像反字检测
+    silkscreen_issues: List[Dict[str, Any]] = []
+    for item_kind, items_list, text_key in (
+        ("STRING", board.get("strings", []), "text"),
+        ("DESIGNATOR", board.get("designator_attrs", []), "value"),
+    ):
+        for sk in items_list:
+            lid_sk = int(sk.get("layer_id", 0))
+            if lid_sk not in (3, 4):
+                continue
+            txt = str(sk.get(text_key, "") or "").strip()
+            if not txt:
+                continue
+            h_mm = float(sk.get("height_mm", 0.0))
+            sw_mm = float(sk.get("stroke_width_mm", 0.0))
+            if lid_sk == 4 and bool(sk.get("mirror", False)):
+                silkscreen_issues.append({
+                    "rule_id": "DFM-02",
+                    "severity": "P1",
+                    "issue_type": "l4_double_mirror",
+                    "kind": item_kind,
+                    "id": sk.get("id", ""),
+                    "text": txt,
+                    "layer_id": lid_sk,
+                    "xy_mm": [sk.get("x_mm", 0.0), sk.get("y_mm", 0.0)],
+                })
+            if (0.0 < h_mm < 0.80) or (0.0 < sw_mm < 0.15):
+                silkscreen_issues.append({
+                    "rule_id": "DFM-02",
+                    "severity": "P2",
+                    "issue_type": "undersized_silkscreen",
+                    "kind": item_kind,
+                    "id": sk.get("id", ""),
+                    "text": txt,
+                    "layer_id": lid_sk,
+                    "height_mm": round(h_mm, 3),
+                    "stroke_width_mm": round(sw_mm, 3),
+                    "xy_mm": [sk.get("x_mm", 0.0), sk.get("y_mm", 0.0)],
                 })
 
     # 5.2 RT-34: 悬空死端线头检测（图论度=1且未落于焊盘、过孔或同网铺铜内的端点）
@@ -504,6 +586,8 @@ def evaluate_board(board: Dict[str, Any], rules: Dict[str, Any]) -> Dict[str, An
             "pgnd_segment_count": net_seg_counts.get("PGND", 0),
             "via_in_pad_count": len(via_in_pad_violations),
             "via_in_pad_declared_count": len(via_in_pad_declared),
+            "via_in_solder_mask_count": len(via_in_solder_mask_violations),
+            "silkscreen_issue_count": len(silkscreen_issues),
             "sw_pour_unverified_count": len(sw_pours_unverified),
             "dangling_stub_count": len(dangling_stubs),
             "sw_pour_oversize_count": len(sw_pour_violations),
@@ -521,6 +605,8 @@ def evaluate_board(board: Dict[str, Any], rules: Dict[str, Any]) -> Dict[str, An
             "return_vias_over_1mm": vias_over_1mm[:20],
             "via_in_pad": via_in_pad_violations[:50],
             "via_in_pad_declared": via_in_pad_declared[:50],
+            "via_in_solder_mask": via_in_solder_mask_violations[:50],
+            "silkscreen_issues": silkscreen_issues[:50],
             "sw_pour_unverified": sw_pours_unverified[:20],
             "dangling_stubs": dangling_stubs[:50],
             "sw_pour_oversize": sw_pour_violations[:20],

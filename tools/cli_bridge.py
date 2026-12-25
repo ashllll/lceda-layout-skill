@@ -48,33 +48,62 @@ def extract_first_pcb_uuid(project_path: Path) -> Optional[str]:
 
 
 def build_repour_and_drc_js(fallback_pcb_uuid: Optional[str] = None, wait_ms: int = 4000) -> str:
-    """生成官方无头覆铜重建 + 严格 DRC 校验 JS 脚本。"""
+    """生成官方无头覆铜重建 + 严格 DRC + 未连飞线（Ratline）闭环校验 JS 脚本。"""
     fallback_literal = json.dumps(fallback_pcb_uuid) if fallback_pcb_uuid else "null"
     return f"""
 let p = null;
-for (let i = 0; i < 20; i++) {{
+for (let i = 0; i < 40; i++) {{
   p = await eda.dmt_Project.getCurrentProjectInfo();
   if (p && p.data && p.data.length > 0) break;
   await new Promise(r => setTimeout(r, 500));
 }}
-const pcbRef = p && p.data && p.data[0] ? p.data[0].pcb : null;
+if (p && p.uuid && eda.dmt_Project && eda.dmt_Project.waitForReady) {{
+  await eda.dmt_Project.waitForReady(p.uuid, 30000);
+  p = await eda.dmt_Project.getCurrentProjectInfo();
+}}
+const boardItem = p && Array.isArray(p.data) ? (p.data.find(x => x && x.pcb) || p.data[0]) : null;
+const pcbRef = boardItem ? boardItem.pcb : null;
 const pcbUuid = (pcbRef && typeof pcbRef === "object") ? pcbRef.uuid : (pcbRef || {fallback_literal});
 if (!pcbUuid) {{
   throw new Error("未能在当前工程中找到可用的 pcbUuid");
 }}
 const tabId = await eda.dmt_EditorControl.openDocument(pcbUuid);
-await new Promise(r => setTimeout(r, {int(wait_ms)}));
+if (eda.dmt_EditorControl.waitForDocumentReady) {{
+  await eda.dmt_EditorControl.waitForDocumentReady(tabId, Math.max(30000, {int(wait_ms)}));
+}} else {{
+  await new Promise(r => setTimeout(r, {int(wait_ms)}));
+}}
+if (eda.dmt_EditorControl.activateDocument) {{
+  await eda.dmt_EditorControl.activateDocument(tabId);
+}}
+await new Promise(r => setTimeout(r, 500));
 let repourOk = null;
 let repourErr = null;
 try {{
   const repour = await eda.pcb_PrimitivePour.rebuildAllCopperRegions();
   repourOk = Array.isArray(repour) ? repour.length : repour;
+  await new Promise(r => setTimeout(r, 1000));
 }} catch (e) {{
   repourErr = String(e && e.message ? e.message : e);
 }}
-const passed = await eda.pcb_Drc.check(true, false, false);
-const detail = passed ? null : await eda.pcb_Drc.checkDetailed();
-return {{ projectUuid: p ? p.uuid : null, pcbUuid, tabId, repourOk, repourErr, passed, detail }};
+let ratlineTotal = 0;
+try {{
+  if (eda.pcb_Document && eda.pcb_Document.startCalculatingRatline) {{
+    await eda.pcb_Document.startCalculatingRatline();
+    await new Promise(r => setTimeout(r, 600));
+  }}
+  const rl = (eda.pcb_Document && eda.pcb_Document.getRatlines) ? await eda.pcb_Document.getRatlines() : [];
+  ratlineTotal = (rl && typeof rl.total === "number") ? rl.total : (Array.isArray(rl) ? rl.length : 0);
+}} catch (_) {{}}
+const drcStrict = await eda.pcb_Drc.check(true, true, true);
+const strictZero = (drcStrict === true) || (Array.isArray(drcStrict) && drcStrict.length === 0);
+const detailObj = await eda.pcb_Drc.checkDetailed({{ includeGroups: true }});
+const detailCount = (detailObj && typeof detailObj.totalCount === "number")
+  ? detailObj.totalCount
+  : (detailObj && Array.isArray(detailObj.violations) ? detailObj.violations.length : 0);
+const passed = Boolean(strictZero && detailCount === 0 && ratlineTotal === 0);
+const detail = passed ? null : {{ ratlineTotal, drcStrictCount: Array.isArray(drcStrict) ? drcStrict.length : drcStrict, detailCount, violations: detailObj ? detailObj.violations : null }};
+return {{ projectUuid: p ? p.uuid : null, pcbUuid, tabId, repourOk, repourErr, ratlineTotal, detailCount, passed, detail }};
 """.strip()
 
 
@@ -213,10 +242,17 @@ def detect_default_cli() -> str:
     if found:
         return found
     if os.name == "nt":
-        for cand in (r"D:\lceda-pro\lceda-pro.exe", r"D:\app\lceda-pro\lceda-pro.exe", r"C:\Program Files\LCEDA-Pro\lceda-pro.exe"):
+        local_app = str(Path.home() / "AppData/Local/Programs/lceda-pro/lceda-pro.exe")
+        for cand in (
+            r"C:\Program Files\lceda-pro\lceda-pro.EXE",
+            r"C:\Program Files\LCEDA-Pro\lceda-pro.exe",
+            local_app,
+            r"D:\lceda-pro\lceda-pro.exe",
+            r"D:\app\lceda-pro\lceda-pro.exe",
+        ):
             if Path(cand).exists():
                 return cand
-        return r"D:\lceda-pro\lceda-pro.exe"
+        return r"C:\Program Files\lceda-pro\lceda-pro.EXE"
     return "lceda-pro"
 
 
